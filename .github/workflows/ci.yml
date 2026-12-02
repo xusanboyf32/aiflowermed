@@ -1,0 +1,43 @@
+# CI — har push va har Pull Request'da testlarni avtomatik ishga tushiradi.
+# Test qizarsa, GitHub PR'da ❌ ko'rsatadi va xatoli kod main'ga kirmaydi.
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+# Bir branch'ga ketma-ket push qilinsa, eskisi bekor qilinadi (vaqt tejash)
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Kodni olish
+        uses: actions/checkout@v4
+
+      - name: Python o'rnatish
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: |
+            requirements-dev.txt
+            requirements-ml.txt
+
+      - name: Kutubxonalarni o'rnatish
+        run: |
+          python -m pip install --upgrade pip
+          # CPU versiya — CI serverida GPU yo'q, CUDA versiyasi esa ~2 GB
+          pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+          pip install -r requirements-ml.txt -r requirements-dev.txt
+
+      - name: Testlar
+        run: pytest -v

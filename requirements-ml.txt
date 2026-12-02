@@ -1,0 +1,10 @@
+# ML (o'qitish) kutubxonalari.
+#
+# PyTorch alohida o'rnatiladi, chunki versiyasi kompyuterga bog'liq:
+#   Kompyuter (CPU):  pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+#   Colab (GPU):      allaqachon o'rnatilgan, hech narsa qilish shart emas
+#
+# Keyin:  pip install -r requirements-ml.txt
+timm>=1.0
+pillow>=10.0
+numpy>=1.26
