@@ -1,0 +1,20 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+.env
+
+# IDE
+.idea/
+
+# ML artefaktlar — katta fayllar gitga kirmaydi (keyin DVC bilan boshqaramiz)
+ml/data/raw/*
+ml/data/processed/*
+ml/data/field_test/*
+models/*.onnx
+models/*.pt
+mlruns/
+!**/.gitkeep
+
+# O'qitish natijalari (modellar, loglar)
+ml/runs/
