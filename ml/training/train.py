@@ -35,13 +35,9 @@ from torch.utils.data import DataLoader, Subset
 from torchvision import datasets, transforms
 
 from ml.training.metrics import summarize
+from ml.training.model_io import IMAGENET_MEAN, IMAGENET_STD, eval_transform
 
 log = logging.getLogger("train")
-
-# ImageNet statistikasi — model aynan shunday normallashtirilgan rasmlarda oldindan o'qitilgan.
-# Backend'da inference qilganda ham AYNAN shu qiymatlar ishlatilishi shart.
-IMAGENET_MEAN = (0.485, 0.456, 0.406)
-IMAGENET_STD = (0.229, 0.224, 0.225)
 
 
 @dataclass
@@ -106,13 +102,7 @@ def build_transforms(image_size: int):
         transforms.Normalize(IMAGENET_MEAN, IMAGENET_STD),
     ])
     # Val/test — o'zgarishsiz, har doim bir xil. Aks holda natijalarni solishtirib bo'lmaydi.
-    eval_tf = transforms.Compose([
-        transforms.Resize(int(image_size * 1.14)),
-        transforms.CenterCrop(image_size),
-        transforms.ToTensor(),
-        transforms.Normalize(IMAGENET_MEAN, IMAGENET_STD),
-    ])
-    return train_tf, eval_tf
+    return train_tf, eval_transform(image_size)
 
 
 def limit_dataset(ds: datasets.ImageFolder, per_class: int) -> Subset:
