@@ -1,0 +1,61 @@
+{
+  "name": "tomato_leaf_v1",
+  "format": "onnx",
+  "file": "tomato_leaf_v1.onnx",
+  "sha256": "5b41f82627b807315474a5bbc32dfa55e2bbba1087ca40f74b88517c8c987162",
+  "created_at": "2026-12-02T16:57:04Z",
+  "architecture": "efficientnet_b0",
+  "source_run": "tomato_leaf_v1",
+  "input": {
+    "name": "image",
+    "shape": [
+      null,
+      3,
+      224,
+      224
+    ],
+    "dtype": "float32"
+  },
+  "output": {
+    "name": "logits",
+    "apply": "softmax"
+  },
+  "preprocessing": {
+    "color": "RGB",
+    "resize_shorter_side": 255,
+    "center_crop": 224,
+    "scale": "pixel / 255",
+    "mean": [
+      0.485,
+      0.456,
+      0.406
+    ],
+    "std": [
+      0.229,
+      0.224,
+      0.225
+    ]
+  },
+  "classes": [
+    "tomato_bacterial_spot",
+    "tomato_early_blight",
+    "tomato_healthy",
+    "tomato_late_blight",
+    "tomato_leaf_mold",
+    "tomato_mosaic_virus",
+    "tomato_septoria_leaf_spot",
+    "tomato_spider_mites",
+    "tomato_target_spot",
+    "tomato_yellow_leaf_curl_virus"
+  ],
+  "metrics": {
+    "val": {
+      "accuracy": 0.9989,
+      "macro_f1": 0.9989
+    },
+    "test": {
+      "accuracy": 0.9989,
+      "macro_f1": 0.9993
+    }
+  }
+}
