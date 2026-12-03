@@ -16,7 +16,9 @@ from fastapi.openapi.utils import get_openapi
 from app.ai.vision.classifier import LeafClassifier
 from app.api.v1.diagnoses import router as diagnoses_router
 from app.core.config import Settings, get_settings
+from app.db.session import make_engine, make_session_factory
 from app.services.diagnosis_service import DiagnosisService
+from app.storage.local import LocalImageStorage
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s | %(levelname)-7s | %(name)s | %(message)s")
 log = logging.getLogger("app")
@@ -47,10 +49,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         # Ilova ishga tushganda — model BIR MARTA xotiraga yuklanadi (~0.5 s).
         # Har so'rovda yuklansa, har bir javob sekin bo'lardi.
         classifier = LeafClassifier(settings.model_passport, min_confidence=settings.min_confidence)
-        app.state.diagnosis_service = DiagnosisService(classifier)
+        storage = LocalImageStorage(settings.storage_dir)
+        app.state.diagnosis_service = DiagnosisService(classifier, storage)
         app.state.model_name = classifier.passport.name
         log.info("model yuklandi: %s (%d toifa)", classifier.passport.name, len(classifier.classes))
+
+        # Baza: ulanishlar hovuzi (pool) bir marta yaratiladi, so'rovlar undan ulanish oladi
+        engine = make_engine(settings.database_url)
+        app.state.session_factory = make_session_factory(engine)
         yield
+        await engine.dispose()                      # ulanishlarni toza yopish
         log.info("ilova to'xtadi")
 
     app = FastAPI(title="aiflowermed API", version="0.1.0", lifespan=lifespan)

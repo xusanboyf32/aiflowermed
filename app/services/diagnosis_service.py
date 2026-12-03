@@ -1,33 +1,63 @@
 """
 Tashxis qo'yish — biznes mantiq.
 
-API qatlami (router) faqat HTTP bilan ishlaydi: fayllarni qabul qiladi, javob qaytaradi.
-Qaror qabul qilish shu yerda: sifat yomon bo'lsa nima qilinadi, qachon agronomga yuboriladi.
-Shuning uchun bu sinfni HTTP'siz, oddiy Python'da test qilish mumkin.
+Ikki bosqich, ikki xil ish:
+    analyze()  — CPU ishi (sifat + model). Sinxron, thread'da bajariladi.
+    save()     — I/O ishi (disk + baza). Asinxron.
+Ajratilganining sababi: CPU ishi event loop'ni band qilmasligi kerak, baza esa async.
+
+API qatlami (router) faqat HTTP bilan ishlaydi. Qarorlar shu yerda:
+sifat yomon bo'lsa nima qilinadi, qachon agronomga yuboriladi, natija qanday ko'rinadi.
 """
 
 from __future__ import annotations
 
 import logging
 import time
+import uuid
 from dataclasses import dataclass
+from datetime import datetime, timezone
+
+from fastapi.concurrency import run_in_threadpool
 
 from app.ai.vision.classifier import LeafClassifier, Prediction
-from app.ai.vision.quality import Issue, check_quality, load_image
+from app.ai.vision.quality import Issue, QualityReport, check_quality, load_image
+from app.db.models import Diagnosis, DiagnosisImage, DiagnosisStatusDB
 from app.domain.diseases import disease_name
-from app.domain.schemas import DiagnosisResponse, DiagnosisStatus, DiseaseScore
+from app.domain.schemas import (
+    AgronomistAnswer,
+    DiagnosisResponse,
+    DiagnosisStatus,
+    DiseaseScore,
+)
+from app.repositories.diagnosis_repo import DiagnosisRepository
+from app.storage.local import LocalImageStorage
 
 log = logging.getLogger("diagnosis")
 
-MSG_DIAGNOSED = "Tahlil tayyor."
-MSG_REVIEW = ("Model aniq javob bera olmadi. Rasmlaringiz agronomga yuboriladi — "
-              "javob tez orada keladi.")
+MESSAGES = {
+    DiagnosisStatus.DIAGNOSED: "Tahlil tayyor.",
+    DiagnosisStatus.PENDING_REVIEW: ("Model aniq javob bera olmadi. Rasmlaringiz agronomga yuborildi — "
+                                     "javob shu sahifada paydo bo'ladi."),
+    DiagnosisStatus.REVIEWED: "Agronom javob berdi.",
+}
 
 
 @dataclass
 class UploadedImage:
     filename: str | None
     data: bytes
+
+
+@dataclass
+class Analysis:
+    prediction: Prediction
+    quality: list[QualityReport]
+
+
+def as_utc(dt: datetime) -> datetime:
+    """Bazadagi vaqt doim UTC. Ba'zi bazalar (SQLite) vaqt mintaqasini saqlamaydi — qaytarib qo'yamiz."""
+    return dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt
 
 
 class ImageQualityError(Exception):
@@ -39,44 +69,77 @@ class ImageQualityError(Exception):
 
 
 class DiagnosisService:
-    def __init__(self, classifier: LeafClassifier):
+    def __init__(self, classifier: LeafClassifier, storage: LocalImageStorage):
         self.classifier = classifier
+        self.storage = storage
 
-    def diagnose(self, images: list[UploadedImage]) -> DiagnosisResponse:
-        # 1. Sifat — HAR BIR rasm tekshiriladi, xatolar birdaniga qaytariladi
-        #    (foydalanuvchi 3 ta rasmni bittalab tuzatib, 3 marta yubormasligi uchun)
-        problems = []
-        for i, img in enumerate(images):
-            report = check_quality(img.data)
-            if not report.ok:
-                problems.append((i, img.filename, report.issues))
+    # ───────────── 1. CPU: sifat + model (sinxron) ─────────────
+
+    def analyze(self, images: list[UploadedImage]) -> Analysis:
+        # HAR BIR rasm tekshiriladi, xatolar birdaniga qaytariladi
+        reports = [check_quality(img.data) for img in images]
+        problems = [(i, img.filename, r.issues)
+                    for i, (img, r) in enumerate(zip(images, reports)) if not r.ok]
         if problems:
             log.info("rad etildi: %s", [(i, [x.code.value for x in iss]) for i, _, iss in problems])
             raise ImageQualityError(problems)
 
-        # 2. Model
         t0 = time.perf_counter()
         prediction = self.classifier.predict([load_image(img.data) for img in images])
-        ms = (time.perf_counter() - t0) * 1000
-
         log.info("tashxis: model=%s top=%s p=%.3f review=%s rasmlar=%d %.0fms",
                  prediction.model_name, prediction.best.class_id, prediction.best.probability,
-                 prediction.needs_review, len(images), ms)
-        return self._to_response(prediction, len(images), ms)
+                 prediction.needs_review, len(images), (time.perf_counter() - t0) * 1000)
+        return Analysis(prediction=prediction, quality=reports)
+
+    # ───────────── 2. I/O: disk + baza (asinxron) ─────────────
+
+    async def save(self, repo: DiagnosisRepository, analysis: Analysis,
+                   images: list[UploadedImage]) -> Diagnosis:
+        p = analysis.prediction
+        diagnosis_id = uuid.uuid4()
+        status = DiagnosisStatusDB.PENDING_REVIEW if p.needs_review else DiagnosisStatusDB.DIAGNOSED
+
+        rows = []
+        for i, (img, score, quality) in enumerate(zip(images, p.per_image, analysis.quality)):
+            path = await run_in_threadpool(self.storage.save, diagnosis_id, i, img.data, img.filename)
+            rows.append(DiagnosisImage(
+                position=i, storage_path=path, original_filename=img.filename,
+                predicted_class=score.class_id, confidence=score.probability, quality=quality.metrics,
+            ))
+
+        diagnosis = Diagnosis(
+            id=diagnosis_id, status=status.value, model_name=p.model_name,
+            predicted_class=p.best.class_id, confidence=p.best.probability,
+            top=[{"disease_id": s.class_id, "probability": s.probability} for s in p.top],
+            review_reasons=[r.value for r in p.review_reasons],
+        )
+        return await repo.add(diagnosis, rows)
+
+    # ───────────── 3. Bazadagi yozuv → API javobi ─────────────
 
     @staticmethod
-    def _to_response(p: Prediction, n: int, ms: float) -> DiagnosisResponse:
-        def score(s):
-            return DiseaseScore(disease_id=s.class_id, name=disease_name(s.class_id),
-                                probability=s.probability)
+    def to_response(d: Diagnosis, base_url: str = "") -> DiagnosisResponse:
+        """POST ham, GET ham AYNAN shu funksiya orqali javob beradi — ikkalasi bir xil ko'rinadi."""
+        status = DiagnosisStatus(d.status)
+
+        def score(disease_id: str, probability: float) -> DiseaseScore:
+            return DiseaseScore(disease_id=disease_id, name=disease_name(disease_id),
+                                probability=probability)
+
+        agronomist = None
+        if d.agronomist_answer and d.reviewed_at:
+            agronomist = AgronomistAnswer(answer=d.agronomist_answer, answered_at=as_utc(d.reviewed_at))
 
         return DiagnosisResponse(
-            status=DiagnosisStatus.NEEDS_REVIEW if p.needs_review else DiagnosisStatus.DIAGNOSED,
-            message=MSG_REVIEW if p.needs_review else MSG_DIAGNOSED,
-            top=[score(s) for s in p.top],
-            per_image=[score(s) for s in p.per_image],
-            review_reasons=[r.value for r in p.review_reasons],
-            model=p.model_name,
-            images_count=n,
-            inference_ms=round(ms, 1),
+            id=d.id,
+            status=status,
+            message=MESSAGES[status],
+            created_at=as_utc(d.created_at),
+            result_url=f"{base_url}/api/v1/diagnoses/{d.id}",
+            top=[score(t["disease_id"], t["probability"]) for t in d.top],
+            per_image=[score(im.predicted_class, im.confidence) for im in d.images],
+            review_reasons=list(d.review_reasons),
+            agronomist=agronomist,
+            model=d.model_name,
+            images_count=len(d.images),
         )
