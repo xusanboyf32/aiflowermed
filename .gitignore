@@ -20,4 +20,4 @@ mlruns/
 ml/runs/
 
 # Yuklangan rasmlar (foydalanuvchi ma'lumoti, gitga tushmaydi)
-storage/
+/storage/
