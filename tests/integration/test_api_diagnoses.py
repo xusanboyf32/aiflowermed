@@ -5,6 +5,9 @@ TestClient `with` bilan ochilganda ilovaning lifespan'i ishga tushadi —
 ya'ni model xuddi haqiqiy serverdagidek ishga tushishda yuklanadi.
 """
 
+import asyncio
+import uuid
+
 import numpy as np
 import pytest
 from PIL import Image, ImageFilter
@@ -13,6 +16,9 @@ pytest.importorskip("onnx")
 from fastapi.testclient import TestClient  # noqa: E402
 
 from app.core.config import Settings  # noqa: E402
+from app.db.base import Base  # noqa: E402
+from app.db.session import make_engine  # noqa: E402
+from app.repositories.diagnosis_repo import DiagnosisRepository  # noqa: E402
 from app.main import create_app  # noqa: E402
 from tests.helpers.images import leaf_image, to_bytes  # noqa: E402
 from tests.helpers.tiny_model import make_model_dir  # noqa: E402
@@ -20,12 +26,29 @@ from tests.helpers.tiny_model import make_model_dir  # noqa: E402
 URL = "/api/v1/diagnoses"
 
 
+def create_tables(url: str) -> None:
+    async def _create():
+        engine = make_engine(url)
+        async with engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
+        await engine.dispose()
+    asyncio.run(_create())
+
+
 @pytest.fixture
-def make_client(tmp_path):
+def db_url(tmp_path):
+    url = f"sqlite+aiosqlite:///{tmp_path / 'api.db'}"
+    create_tables(url)
+    return url
+
+
+@pytest.fixture
+def make_client(tmp_path, db_url):
     passport = make_model_dir(tmp_path, ("tomato_late_blight", "tomato_healthy", "tomato_mosaic_virus"))
 
     def _make(**overrides):
-        settings = Settings(model_passport=str(passport), **overrides)
+        settings = Settings(model_passport=str(passport), database_url_override=db_url,
+                            storage_dir=str(tmp_path / "storage"), **overrides)
         return TestClient(create_app(settings))
     return _make
 
@@ -64,22 +87,24 @@ def test_docs_show_file_picker(client):
 
 def test_good_leaf_photo_is_diagnosed(client):
     r = client.post(URL, files=[jpg()])
-    assert r.status_code == 200, r.text
+    assert r.status_code == 201, r.text
     body = r.json()
 
     assert body["status"] == "diagnosed"
+    assert uuid.UUID(body["id"]).version == 4
+    assert body["result_url"].endswith(f"/api/v1/diagnoses/{body['id']}")
+    assert body["agronomist"] is None
     assert body["images_count"] == 1
     assert body["model"] == "tiny"
     best = body["top"][0]
     assert best["disease_id"] == "tomato_healthy"            # mitti modelda: yashil kanal → 1-toifa
     assert best["name"] == "Sog'lom barg"                    # o'zbekcha nom
     assert 0 <= best["probability"] <= 1
-    assert body["inference_ms"] >= 0
 
 
 def test_several_photos_are_combined(client):
     r = client.post(URL, files=[jpg(name=f"{i}.jpg") for i in range(3)])
-    assert r.status_code == 200
+    assert r.status_code == 201
     assert r.json()["images_count"] == 3
     assert len(r.json()["per_image"]) == 3
 
@@ -87,7 +112,7 @@ def test_several_photos_are_combined(client):
 def test_low_confidence_goes_to_review(make_client):
     with make_client(min_confidence=0.9999) as c:
         body = c.post(URL, files=[jpg()]).json()
-    assert body["status"] == "needs_review"
+    assert body["status"] == "pending_review"
     assert "low_confidence" in body["review_reasons"]
     assert "agronom" in body["message"]
 
@@ -144,3 +169,64 @@ def test_app_refuses_to_start_with_tampered_model(tmp_path):
     with pytest.raises(ModelIntegrityError):
         with TestClient(create_app(Settings(model_passport=str(passport)))):
             pass
+
+
+# ───────────────────────── saqlash va natija havolasi ─────────────────────────
+
+def test_result_can_be_opened_later(client):
+    created = client.post(URL, files=[jpg(), jpg(name="ikkinchi.jpg")]).json()
+
+    r = client.get(f"{URL}/{created['id']}")
+    assert r.status_code == 200
+    fetched = r.json()
+    assert fetched == created                       # POST va GET bir xil ko'rinadi
+
+
+def test_images_are_saved_to_storage(client, tmp_path):
+    created = client.post(URL, files=[jpg(), jpg(name="b.png")]).json()
+    folder = tmp_path / "storage" / "diagnoses" / created["id"]
+    assert sorted(p.name for p in folder.iterdir()) == ["0.jpg", "1.png"]
+
+
+def test_malicious_filename_cannot_escape_storage(client, tmp_path):
+    """'../../' bilan serverdagi boshqa fayl ustiga yozib bo'lmasligi kerak (path traversal)."""
+    created = client.post(URL, files=[jpg(name="../../../evil.jpg")]).json()
+    assert not (tmp_path.parent / "evil.jpg").exists()
+    assert (tmp_path / "storage" / "diagnoses" / created["id"] / "0.jpg").exists()
+
+
+def test_rejected_photos_are_not_saved(client, tmp_path):
+    blurry = leaf_image().filter(ImageFilter.GaussianBlur(6))
+    client.post(URL, files=[jpg(blurry)])
+    assert not (tmp_path / "storage").exists()
+
+
+def test_unknown_id_returns_404(client):
+    r = client.get(f"{URL}/{uuid.uuid4()}")
+    assert r.status_code == 404
+    assert r.json()["code"] == "not_found"
+
+
+def test_invalid_id_returns_422(client):
+    assert client.get(f"{URL}/123").status_code == 422
+
+
+def test_agronomist_answer_appears_on_result_page(make_client):
+    """Agronom javob bergach (keyinchalik Telegram orqali), foydalanuvchi o'z havolasida uni ko'radi."""
+    with make_client(min_confidence=0.9999) as c:
+        created = c.post(URL, files=[jpg()]).json()
+        assert created["status"] == "pending_review"
+
+        async def review():
+            async with c.app.state.session_factory() as session:
+                await DiagnosisRepository(session).save_review(
+                    uuid.UUID(created["id"]), "Bu kech fitoftoroz. Kasal barglarni olib tashlang.",
+                    "tomato_late_blight")
+        c.portal.call(review)
+
+        result = c.get(f"{URL}/{created['id']}").json()
+
+    assert result["status"] == "reviewed"
+    assert result["message"] == "Agronom javob berdi."
+    assert result["agronomist"]["answer"].startswith("Bu kech fitoftoroz")
+    assert result["agronomist"]["answered_at"]

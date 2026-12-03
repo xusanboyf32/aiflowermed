@@ -27,6 +27,11 @@ class Settings(BaseSettings):
     db_name: str = "aiflowermed"
     db_user: str = "aiflowermed"
     db_password: str = ""
+    # To'liq manzil berilsa — alohida qiymatlar o'rniga shu ishlatiladi (testlar, Docker, server)
+    database_url_override: str | None = None
+
+    # Yuklangan rasmlar saqlanadigan papka (keyinchalik S3/MinIO)
+    storage_dir: str = "storage"
 
     @property
     def database_url(self) -> str:
@@ -35,6 +40,8 @@ class Settings(BaseSettings):
         URL.create paroldagi maxsus belgilarni (@ : / # %) o'zi to'g'ri kodlaydi —
         qo'lda yozilgan manzilda ular manzilni buzib qo'yardi.
         """
+        if self.database_url_override:
+            return self.database_url_override
         return URL.create(
             "postgresql+asyncpg",
             username=self.db_user, password=self.db_password,
