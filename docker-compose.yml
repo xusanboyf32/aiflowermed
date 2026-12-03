@@ -1,0 +1,27 @@
+# Ishlab chiqish uchun xizmatlar.
+#   Ishga tushirish:   docker compose up -d
+#   To'xtatish:        docker compose down
+#   Holati:            docker compose ps
+#
+# Port 5433 — kompyuteringizda boshqa PostgreSQL (5432) bo'lsa, to'qnashmasligi uchun.
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: aiflowermed-postgres
+    environment:
+      POSTGRES_USER: aiflowermed
+      POSTGRES_PASSWORD: aiflowermed
+      POSTGRES_DB: aiflowermed
+    ports:
+      - "5433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data      # konteyner o'chsa ham ma'lumot saqlanadi
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U aiflowermed"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  pgdata:
