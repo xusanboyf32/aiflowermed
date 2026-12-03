@@ -1,0 +1,76 @@
+"""
+FastAPI ilovasi.
+
+Ishga tushirish:
+    uvicorn app.main:app --reload
+Hujjat (Swagger):
+    http://127.0.0.1:8000/docs
+"""
+
+import logging
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+from fastapi.openapi.utils import get_openapi
+
+from app.ai.vision.classifier import LeafClassifier
+from app.api.v1.diagnoses import router as diagnoses_router
+from app.core.config import Settings, get_settings
+from app.services.diagnosis_service import DiagnosisService
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s | %(levelname)-7s | %(name)s | %(message)s")
+log = logging.getLogger("app")
+
+
+def _mark_binary_fields(node) -> None:
+    """
+    Swagger UI (/docs) ro'yxat ko'rinishidagi fayl maydoni uchun "Choose File" tugmasini
+    faqat `format: binary` bo'lsa chizadi. FastAPI esa OpenAPI 3.1 bo'yicha
+    `contentMediaType` yozadi — natijada fayl o'rniga matn maydoni chiqadi.
+    Shu belgini qo'shib, /docs'da fayl tanlash tugmasini qaytaramiz (API'ning o'ziga ta'siri yo'q).
+    """
+    if isinstance(node, dict):
+        if node.get("type") == "string" and node.get("contentMediaType") == "application/octet-stream":
+            node["format"] = "binary"
+        for value in node.values():
+            _mark_binary_fields(value)
+    elif isinstance(node, list):
+        for value in node:
+            _mark_binary_fields(value)
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    settings = settings or get_settings()
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        # Ilova ishga tushganda — model BIR MARTA xotiraga yuklanadi (~0.5 s).
+        # Har so'rovda yuklansa, har bir javob sekin bo'lardi.
+        classifier = LeafClassifier(settings.model_passport, min_confidence=settings.min_confidence)
+        app.state.diagnosis_service = DiagnosisService(classifier)
+        app.state.model_name = classifier.passport.name
+        log.info("model yuklandi: %s (%d toifa)", classifier.passport.name, len(classifier.classes))
+        yield
+        log.info("ilova to'xtadi")
+
+    app = FastAPI(title="aiflowermed API", version="0.1.0", lifespan=lifespan)
+    app.dependency_overrides[get_settings] = lambda: settings
+    app.include_router(diagnoses_router, prefix="/api/v1")
+
+    def openapi():
+        if app.openapi_schema is None:
+            schema = get_openapi(title=app.title, version=app.version, routes=app.routes)
+            _mark_binary_fields(schema)
+            app.openapi_schema = schema
+        return app.openapi_schema
+
+    app.openapi = openapi
+
+    @app.get("/health", tags=["system"])
+    async def health():
+        return {"status": "ok", "model": app.state.model_name}
+
+    return app
+
+
+app = create_app()

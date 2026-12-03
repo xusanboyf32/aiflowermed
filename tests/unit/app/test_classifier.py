@@ -7,8 +7,6 @@ Haqiqiy model (16 MB) CI'da yo'q, shuning uchun test ichida KICHKINA ONNX model 
 Javobni oldindan bilamiz — shuning uchun birlashtirish va ishonch mantig'ini aniq tekshira olamiz.
 """
 
-import hashlib
-import json
 from pathlib import Path
 import random
 
@@ -16,49 +14,20 @@ import numpy as np
 import pytest
 from PIL import Image
 
-onnx = pytest.importorskip("onnx")
-from onnx import TensorProto, helper  # noqa: E402
-
+pytest.importorskip("onnx")
 from app.ai.vision.classifier import (  # noqa: E402
     LeafClassifier,
     ModelIntegrityError,
     ReviewReason,
 )
+from tests.helpers.tiny_model import CROP, make_model_dir  # noqa: E402
 
 CLASSES = ["red", "green", "blue"]
-CROP = 32
-
-
-def build_tiny_model(path: Path) -> None:
-    """image (N,3,H,W) → GlobalAveragePool → (N,3) → ×5 → logits. Kanal = toifa."""
-    nodes = [
-        helper.make_node("GlobalAveragePool", ["image"], ["pooled"]),
-        helper.make_node("Flatten", ["pooled"], ["flat"]),
-        helper.make_node("Mul", ["flat", "scale"], ["logits"]),
-    ]
-    graph = helper.make_graph(
-        nodes, "tiny",
-        [helper.make_tensor_value_info("image", TensorProto.FLOAT, [None, 3, CROP, CROP])],
-        [helper.make_tensor_value_info("logits", TensorProto.FLOAT, [None, 3])],
-        initializer=[helper.make_tensor("scale", TensorProto.FLOAT, [], [5.0])],
-    )
-    model = helper.make_model(graph, opset_imports=[helper.make_opsetid("", 18)])
-    model.ir_version = 9
-    onnx.save(model, str(path))
 
 
 @pytest.fixture
 def model_dir(tmp_path):
-    onnx_path = tmp_path / "tiny.onnx"
-    build_tiny_model(onnx_path)
-    passport = {
-        "name": "tiny", "file": "tiny.onnx",
-        "sha256": hashlib.sha256(onnx_path.read_bytes()).hexdigest(),
-        "classes": CLASSES,
-        "preprocessing": {"resize_shorter_side": 36, "center_crop": CROP,
-                          "mean": [0.485, 0.456, 0.406], "std": [0.229, 0.224, 0.225]},
-    }
-    (tmp_path / "tiny.json").write_text(json.dumps(passport))
+    make_model_dir(tmp_path, CLASSES)
     return tmp_path
 
 
