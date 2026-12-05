@@ -4,7 +4,7 @@ Bargni tasniflovchi — backend'ning "ko'zi".
 Vazifasi:
     1. Model pasportini (models/<nom>.json) o'qiydi va .onnx fayl o'sha fayl ekanini tekshiradi
     2. Rasmni AYNAN o'qitishdagidek tayyorlaydi (o'lcham, kesish, normallashtirish)
-    3. 1–5 ta rasmni modelga beradi va natijalarni birlashtiradi
+    3. 1–5 ta rasmni modelga beradi va natijalarni birlashtiradi (eng xavfli rasm bo'yicha)
     4. Javobga ishonish mumkinmi yoki agronom ko'rishi kerakmi — shuni belgilaydi
 
 PyTorch kerak emas — faqat onnxruntime, numpy, Pillow (yengil va tez).
@@ -30,8 +30,8 @@ class ModelIntegrityError(RuntimeError):
 
 
 class ReviewReason(str, Enum):
-    LOW_CONFIDENCE = "low_confidence"        # model ikkilanyapti
-    IMAGES_DISAGREE = "images_disagree"      # har xil rasmlar har xil kasallik deyapti
+    LOW_CONFIDENCE = "low_confidence"        # model kamida bitta rasmda ikkilanyapti
+    IMAGES_DISAGREE = "images_disagree"      # rasmlar ikki xil KASALLIK ko'rsatyapti
 
 
 @dataclass(frozen=True)
@@ -42,7 +42,7 @@ class ClassScore:
 
 @dataclass(frozen=True)
 class Prediction:
-    top: list[ClassScore]                    # eng ehtimoliy 3 ta toifa, kamayish tartibida
+    top: list[ClassScore]                    # asosiy (eng xavfli) rasmning eng ehtimoliy 3 toifasi
     per_image: list[ClassScore]              # har bir rasm uchun model nima dedi
     needs_review: bool                       # True → agronomga yuboriladi
     review_reasons: list[ReviewReason]
@@ -102,9 +102,15 @@ class LeafClassifier:
     """
 
     def __init__(self, passport_path: str | Path, min_confidence: float = 0.70,
-                 verify_checksum: bool = True):
+                 verify_checksum: bool = True, priority: list[str] | None = None):
+        """
+        priority — kasalliklar xavflilik tartibida (birinchisi eng xavfli).
+            Ro'yxatda yo'q toifa (masalan, "sog'lom") — kasallik emas, eng past o'rinda.
+            Berilmasa — hamma toifa teng kasallik deb hisoblanadi.
+        """
         self.passport = ModelPassport.load(passport_path)
         self.min_confidence = min_confidence
+        self.priority = priority
 
         if not self.passport.onnx_path.exists():
             raise FileNotFoundError(f"Model fayli topilmadi: {self.passport.onnx_path}")
@@ -161,19 +167,32 @@ class LeafClassifier:
             raise ValueError(f"Ko'pi bilan {MAX_IMAGES} ta rasm")
 
         probs = self.predict_proba(images)
-        mean = probs.mean(axis=0)                       # bir nechta rasm → ehtimollar o'rtachasi
-        order = np.argsort(mean)[::-1][:top_k]
-        top = [ClassScore(self.classes[i], round(float(mean[i]), 4)) for i in order]
-
-        per_image_ids = probs.argmax(axis=1)
+        per_image_ids = probs.argmax(axis=1).tolist()
         per_image = [ClassScore(self.classes[i], round(float(probs[n, i]), 4))
                      for n, i in enumerate(per_image_ids)]
 
+        # Asosiy rasm — eng xavfli kasallik ko'rsatgani. O'rtacha OLINMAYDI:
+        # 1 ta kasal + 3 ta sog'lom barg = o'simlik kasal (o'rtacha "sog'lom" derdi).
+        key = min(range(len(images)), key=lambda n: (self._rank(per_image[n].class_id),
+                                                     -per_image[n].probability))
+        order = np.argsort(probs[key])[::-1][:top_k]
+        top = [ClassScore(self.classes[i], round(float(probs[key, i]), 4)) for i in order]
+
         reasons = []
-        if top[0].probability < self.min_confidence:
+        if any(s.probability < self.min_confidence for s in per_image):
             reasons.append(ReviewReason.LOW_CONFIDENCE)
-        if len(set(per_image_ids.tolist())) > 1:
+        diseases = {s.class_id for s in per_image if self._is_disease(s.class_id)}
+        if len(diseases) > 1:                       # sog'lom + kasal — ziddiyat emas
             reasons.append(ReviewReason.IMAGES_DISAGREE)
 
         return Prediction(top=top, per_image=per_image, needs_review=bool(reasons),
                           review_reasons=reasons, model_name=self.passport.name)
+
+    def _is_disease(self, class_id: str) -> bool:
+        return self.priority is None or class_id in self.priority
+
+    def _rank(self, class_id: str) -> int:
+        """Kichik son — xavfliroq. Kasallik bo'lmagan toifa — oxirida."""
+        if self.priority is None:
+            return 0
+        return self.priority.index(class_id) if class_id in self.priority else len(self.priority)

@@ -17,6 +17,7 @@ from app.ai.vision.classifier import LeafClassifier
 from app.api.v1.diagnoses import router as diagnoses_router
 from app.core.config import Settings, get_settings
 from app.db.session import make_engine, make_session_factory
+from app.domain.labels import SEVERITY
 from app.knowledge.cards import KnowledgeBase
 from app.services.diagnosis_service import DiagnosisService
 from app.storage.local import LocalImageStorage
@@ -49,7 +50,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def lifespan(app: FastAPI):
         # Ilova ishga tushganda — model BIR MARTA xotiraga yuklanadi (~0.5 s).
         # Har so'rovda yuklansa, har bir javob sekin bo'lardi.
-        classifier = LeafClassifier(settings.model_passport, min_confidence=settings.min_confidence)
+        classifier = LeafClassifier(settings.model_passport, min_confidence=settings.min_confidence,
+                                    priority=SEVERITY)
         storage = LocalImageStorage(settings.storage_dir)
 
         # Kartochkalar ham bir marta o'qiladi. YAML'da xato bo'lsa — ilova ishga tushmaydi (fail fast)

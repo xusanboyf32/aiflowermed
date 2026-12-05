@@ -114,16 +114,45 @@ def test_top_is_sorted(clf):
     assert len(top) == 3
 
 
-def test_multiple_images_are_averaged(clf):
-    p = clf.predict([solid(RED), solid(RED), solid(GREEN)])
+def priority_clf(model_dir) -> LeafClassifier:
+    """Qizil va ko'k — "kasallik" (qizil xavfliroq), yashil — "sog'lom"."""
+    return LeafClassifier(model_dir / "tiny.json", priority=["red", "blue"])
+
+
+def test_one_diseased_leaf_makes_the_plant_diseased(model_dir):
+    """3 ta sog'lom + 1 ta kasal barg → o'rtacha "sog'lom" bo'lardi. To'g'ri javob — kasal."""
+    p = priority_clf(model_dir).predict([solid(GREEN), solid(GREEN), solid(GREEN), solid(RED)])
     assert p.best.class_id == "red"
-    assert [s.class_id for s in p.per_image] == ["red", "red", "green"]
+    assert p.best.probability > 0.9                  # asosiy rasmning o'z ehtimoli, o'rtacha emas
+    assert [s.class_id for s in p.per_image] == ["green", "green", "green", "red"]
 
 
-def test_disagreeing_images_go_to_review(clf):
-    p = clf.predict([solid(RED), solid(RED), solid(GREEN)])
+def test_healthy_plus_diseased_is_not_a_conflict(model_dir):
+    p = priority_clf(model_dir).predict([solid(GREEN), solid(RED)])
+    assert not p.needs_review
+    assert ReviewReason.IMAGES_DISAGREE not in p.review_reasons
+
+
+def test_most_dangerous_disease_wins(model_dir):
+    p = priority_clf(model_dir).predict([solid(BLUE), solid(RED)])
+    assert p.best.class_id == "red"
+
+
+def test_two_different_diseases_go_to_review(model_dir):
+    p = priority_clf(model_dir).predict([solid(BLUE), solid(RED)])
     assert p.needs_review
     assert ReviewReason.IMAGES_DISAGREE in p.review_reasons
+
+
+def test_without_priority_any_difference_is_a_conflict(clf):
+    p = clf.predict([solid(RED), solid(RED), solid(GREEN)])
+    assert ReviewReason.IMAGES_DISAGREE in p.review_reasons
+
+
+def test_one_uncertain_image_sends_all_to_review(model_dir):
+    """Bitta rasmda ikkilansa ham — agronomga: o'sha rasmda kasallik yashiringan bo'lishi mumkin."""
+    p = priority_clf(model_dir).predict([solid(GREEN), solid(GRAY)])
+    assert ReviewReason.LOW_CONFIDENCE in p.review_reasons
 
 
 def test_uncertain_image_goes_to_review(clf):

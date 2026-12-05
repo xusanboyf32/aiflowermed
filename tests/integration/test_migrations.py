@@ -38,3 +38,36 @@ def test_models_match_migrations(db_url):
     check = alembic(db_url, "check")
     alembic(db_url, "downgrade", "base")
     assert check.returncode == 0, "Modellar o'zgargan, lekin migratsiya yozilmagan:\n" + check.stdout + check.stderr
+
+
+def test_old_reviews_are_copied_to_images(tmp_path):
+    """
+    0003 migratsiyasi: eski javoblarda belgi butun tashxis uchun bitta edi.
+    Yangilanishdan keyin u har bir rasmga ko'chishi kerak — o'qitish ma'lumoti yo'qolmasin.
+    (Faqat SQLite'da: oddiy sinxron ulanish bilan ma'lumot qo'shish uchun.)
+    """
+    import sqlalchemy as sa
+
+    path = tmp_path / "backfill.db"
+    url = f"sqlite+aiosqlite:///{path}"
+    assert alembic(url, "upgrade", "0002").returncode == 0
+
+    engine = sa.create_engine(f"sqlite:///{path}")
+    did = "0" * 32
+    with engine.begin() as conn:
+        conn.execute(sa.text(
+            "INSERT INTO diagnoses (id, created_at, status, model_name, predicted_class, confidence, top, "
+            "review_reasons, agronomist_answer, agronomist_label) VALUES (:id, '2026-12-01', 'reviewed', "
+            "'m', 'tomato_late_blight', 0.5, '[]', '[]', 'eski javob', 'tomato_late_blight')"), {"id": did})
+        for pos in (0, 1):
+            conn.execute(sa.text(
+                "INSERT INTO diagnosis_images (diagnosis_id, position, storage_path, predicted_class, "
+                "confidence, quality) VALUES (:id, :pos, 'x', 'tomato_healthy', 0.5, '{}')"),
+                {"id": did, "pos": pos})
+
+    up = alembic(url, "upgrade", "head")
+    assert up.returncode == 0, up.stderr
+    with engine.connect() as conn:
+        labels = conn.execute(sa.text("SELECT agronomist_label FROM diagnosis_images")).scalars().all()
+    engine.dispose()
+    assert labels == ["tomato_late_blight", "tomato_late_blight"]

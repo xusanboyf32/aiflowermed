@@ -13,7 +13,8 @@ from datetime import datetime, timezone
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import Diagnosis, DiagnosisImage, DiagnosisStatusDB
+from app.db.models import Diagnosis, DiagnosisImage, DiagnosisStatusDB, DiseaseProposal
+from app.domain.review import ReviewInput
 
 
 class DiagnosisNotFound(Exception):
@@ -34,8 +35,14 @@ class DiagnosisRepository:
         await self.session.commit()
         return diagnosis
 
-    async def get(self, diagnosis_id: uuid.UUID) -> Diagnosis:
-        diagnosis = await self.session.get(Diagnosis, diagnosis_id)
+    async def get(self, diagnosis_id: uuid.UUID, *, for_update: bool = False) -> Diagnosis:
+        """
+        for_update=True — qatorni tranzaksiya tugaguncha QULFLAYDI (SELECT ... FOR UPDATE).
+        Boshqa tranzaksiya shu qatorni qulflamoqchi bo'lsa, birinchisi commit qilguncha kutadi.
+        populate_existing — sessiyada eski nusxa bo'lsa ham, bazadagi YANGI holat o'qiladi.
+        """
+        diagnosis = await self.session.get(Diagnosis, diagnosis_id, with_for_update=for_update,
+                                           populate_existing=for_update)
         if diagnosis is None:
             raise DiagnosisNotFound(str(diagnosis_id))
         return diagnosis
@@ -73,14 +80,33 @@ class DiagnosisRepository:
         )
         return int(result.scalar_one())
 
-    async def save_review(self, diagnosis_id: uuid.UUID, answer: str, label: str) -> Diagnosis:
-        diagnosis = await self.get(diagnosis_id)
+    async def save_review(self, diagnosis_id: uuid.UUID, review: ReviewInput) -> Diagnosis:
+        """
+        Agronom javobini BITTA tranzaksiyada saqlaydi: rasmlar belgisi, umumiy xulosa,
+        izoh va (bo'lsa) yangi kasallik. Yarmi saqlanib, yarmi qolib ketmaydi.
+
+        Qulf: ikki agronom bir vaqtda javob bersa, ikkinchisi birinchisining commit'ini kutadi,
+        keyin statusni "reviewed" ko'radi va AlreadyReviewed oladi. Qulfsiz ikkalasi ham
+        "pending" ni ko'rib, ikkalasi ham yozardi — oxirgisi birinchisini o'chirib yuborardi.
+        """
+        diagnosis = await self.get(diagnosis_id, for_update=True)
         if diagnosis.status == DiagnosisStatusDB.REVIEWED.value:
             raise AlreadyReviewed(str(diagnosis_id))
-        diagnosis.agronomist_answer = answer
-        diagnosis.agronomist_label = label
+        if len(review.image_labels) != len(diagnosis.images):
+            raise ValueError(f"rasmlar soni {len(diagnosis.images)}, belgilar {len(review.image_labels)}")
+
+        for image, label in zip(diagnosis.images, review.image_labels):
+            image.agronomist_label = label
+        diagnosis.agronomist_label = review.overall
+        diagnosis.agronomist_answer = review.note
+        diagnosis.reviewed_by = review.reviewer_id
         diagnosis.status = DiagnosisStatusDB.REVIEWED.value
         diagnosis.reviewed_at = datetime.now(timezone.utc)
+        if review.new_disease:
+            diagnosis.proposal = DiseaseProposal(
+                name=review.new_disease.name, description=review.new_disease.description,
+                treatment=review.new_disease.treatment, reported_by=review.reviewer_id,
+            )
         await self.session.commit()
         return diagnosis
 
