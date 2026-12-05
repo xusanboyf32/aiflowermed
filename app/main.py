@@ -10,16 +10,19 @@ Hujjat (Swagger):
 import logging
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.openapi.utils import get_openapi
 
 from app.ai.vision.classifier import LeafClassifier
+from app.api.errors import error
 from app.api.v1.auth import router as auth_router
+from app.auth.service import AuthError, AuthService
 from app.api.v1.diagnoses import router as diagnoses_router
 from app.core.config import Settings, get_settings
 from app.db.schema_check import ensure_schema_is_current
 from app.db.session import make_engine, make_session_factory
 from app.domain.labels import SEVERITY
+from app.i18n.localize import Script
 from app.knowledge.cards import KnowledgeBase
 from app.services.diagnosis_service import DiagnosisService
 from app.storage.local import LocalImageStorage
@@ -50,6 +53,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
+        # JWT kaliti bo'lmasa — darhol to'xtaymiz (fail fast), aniq ko'rsatma bilan
+        app.state.auth_service = AuthService(settings.jwt_secret, settings.access_token_minutes,
+                                             settings.refresh_token_days)
         # Ilova ishga tushganda — model BIR MARTA xotiraga yuklanadi (~0.5 s).
         # Har so'rovda yuklansa, har bir javob sekin bo'lardi.
         classifier = LeafClassifier(settings.model_passport, min_confidence=settings.min_confidence,
@@ -87,6 +93,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.dependency_overrides[get_settings] = lambda: settings
     app.include_router(diagnoses_router, prefix="/api/v1")
     app.include_router(auth_router, prefix="/api/v1")
+
+    @app.exception_handler(AuthError)
+    async def auth_error(request: Request, e: AuthError):
+        """Auth xatolari — umumiy {code, message} shaklida; ?script=cyrl bo'lsa kirillda."""
+        script = Script.CYRL if request.query_params.get("script") == "cyrl" else Script.LATN
+        response = error(e.status_code, e.code, e.message, script=script)
+        if e.status_code == 401:
+            response.headers["WWW-Authenticate"] = "Bearer"     # HTTP standarti talab qiladi
+        return response
 
     def openapi():
         if app.openapi_schema is None:

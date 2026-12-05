@@ -42,6 +42,14 @@ class Settings(BaseSettings):
     # true — qoralamalar ham ko'rinadi. FAQAT o'z kompyuteringizda sinash uchun!
     show_draft_cards: bool = False
 
+    # Auth. Kalit .env da — kodga/gitga yozilmaydi. Kamida 32 belgi.
+    #   python -c "import secrets; print(secrets.token_urlsafe(48))"
+    jwt_secret: str = ""
+    access_token_minutes: int = 15
+    refresh_token_days: int = 3
+    # Refresh cookie faqat HTTPS orqali yuborilsin. Lokal http://127.0.0.1 da sinash uchun — false.
+    cookie_secure: bool = True
+
     # Telegram bot (agronom). Qiymatlar .env da — token hech qachon kodga yozilmaydi.
     telegram_bot_token: str = ""
     agronomist_chat_ids: str = ""         # vergul bilan: "123456789,987654321"

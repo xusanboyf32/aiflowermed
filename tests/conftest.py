@@ -31,6 +31,7 @@ def isolated_settings(monkeypatch):
     # Testlar jadvallarni create_all bilan yaratadi (alembic_version yo'q).
     # Migratsiya tekshiruvining o'zi test_schema_check.py da alohida sinovdan o'tadi.
     monkeypatch.setenv("AIFM_CHECK_MIGRATIONS", "false")
+    monkeypatch.setenv("AIFM_JWT_SECRET", "test-secret-" + "x" * 40)
 
 
 @pytest.fixture

@@ -13,6 +13,11 @@ class RegisterRequest(BaseModel):
     password: str = Field(max_length=1024, examples=["kuchli-parol-1"])
 
 
+class LoginRequest(BaseModel):
+    username: str = Field(max_length=100, examples=["ali_2026"])
+    password: str = Field(max_length=1024, examples=["kuchli-parol-1"])
+
+
 class UserOut(BaseModel):
     """Foydalanuvchi haqida mijozga qaytariladigan ma'lumot. password_hash bu yerda YO'Q."""
     model_config = ConfigDict(from_attributes=True)
@@ -23,3 +28,14 @@ class UserOut(BaseModel):
     last_name: str | None
     phone: str | None
     created_at: datetime
+
+
+class TokenResponse(BaseModel):
+    """
+    Access token — javob tanasida (frontend xotirada saqlaydi, localStorage'da EMAS).
+    Refresh token — bu yerda YO'Q: u httpOnly cookie'da, JavaScript uni ko'ra olmaydi.
+    """
+    access_token: str
+    token_type: str = "bearer"
+    expires_in: int = Field(description="Access token necha soniya amal qiladi")
+    user: UserOut
