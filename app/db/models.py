@@ -4,6 +4,8 @@ Ma'lumotlar bazasi jadvallari.
 diagnoses          — har bir so'rov (1–5 rasm) = bitta tashxis
 diagnosis_images   — tashxisdagi har bir rasm (faylning o'zi diskda/S3'da, bu yerda manzili)
 disease_proposals  — agronom "🆕 Yangi kasallik" deb yozgan ma'lumot (keyin kartochkaga aylanadi)
+users              — sayt foydalanuvchilari (tashxis uchun shart emas, chat uchun kerak)
+refresh_tokens     — "eslab qolish" tokenlari: qaysi qurilmada kim kirgan, qachongacha
 
 Tashxisning hayot yo'li (status):
     diagnosed       — model ishonchli javob berdi, tamom
@@ -17,7 +19,7 @@ import uuid
 from datetime import datetime, timezone
 from enum import Enum
 
-from sqlalchemy import JSON, BigInteger, DateTime, Float, ForeignKey, Integer, String, Text, Uuid
+from sqlalchemy import JSON, BigInteger, Boolean, DateTime, Float, ForeignKey, Integer, String, Text, Uuid
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
@@ -103,3 +105,51 @@ class DiseaseProposal(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
 
     diagnosis: Mapped[Diagnosis] = relationship(back_populates="proposal")
+
+
+# ───────────────────────── foydalanuvchilar ─────────────────────────
+
+class User(Base):
+    """
+    Sayt foydalanuvchisi. Tashxis qo'yish uchun kirish shart emas — bu jadval chat uchun.
+    Tashxislar foydalanuvchiga bog'lanmaydi.
+    """
+    __tablename__ = "users"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    # Doim kichik harfda saqlanadi: "Ali" va "ali" — bitta foydalanuvchi bo'lishi uchun
+    username: Mapped[str] = mapped_column(String(32), unique=True)
+    # Parolning o'zi EMAS — argon2 hash. Baza o'g'irlansa ham parolni bilib bo'lmaydi.
+    password_hash: Mapped[str] = mapped_column(String(255))
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)    # False — bloklangan
+
+    # Profil — ixtiyoriy
+    first_name: Mapped[str | None] = mapped_column(String(50))
+    last_name: Mapped[str | None] = mapped_column(String(50))
+    phone: Mapped[str | None] = mapped_column(String(13))             # +998XXXXXXXXX
+
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class RefreshToken(Base):
+    """
+    Refresh token — foydalanuvchini 3 kun "eslab qoladi".
+
+    Bazada tokenning o'zi emas, uning sha256 hash'i saqlanadi: baza o'g'irlansa ham
+    undan kirib bo'lmaydi (parol kabi).
+
+    Aylantirish (rotation): har yangilanishda eski token "ishlatilgan" (used_at) bo'ladi va
+    o'sha oilaga (family_id) yangisi beriladi. Kimdir ISHLATILGAN tokenni qayta yuborsa —
+    demak token o'g'irlangan: butun oila bekor qilinadi (revoked_at), hamma qayta kiradi.
+    """
+    __tablename__ = "refresh_tokens"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)  # sha256 → 64 ta hex belgi
+    family_id: Mapped[uuid.UUID] = mapped_column(Uuid, index=True)    # bitta logindan boshlangan zanjir
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))     # yangisiga almashtirilgan
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # logout yoki o'g'irlik

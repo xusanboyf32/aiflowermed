@@ -9,9 +9,8 @@ import uuid
 
 from fastapi import APIRouter, Depends, File, Query, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import JSONResponse
-
 from app.api.deps import get_repo, get_service
+from app.api.errors import error
 from app.core.config import Settings, get_settings
 from app.domain.schemas import (
     DiagnosisResponse,
@@ -19,7 +18,7 @@ from app.domain.schemas import (
     ImageQualityOut,
     QualityIssueOut,
 )
-from app.i18n.localize import Script, localize_error, localize_response
+from app.i18n.localize import Script, localize_response
 from app.repositories.diagnosis_repo import DiagnosisNotFound, DiagnosisRepository
 from app.services.diagnosis_service import (
     DiagnosisService,
@@ -30,12 +29,6 @@ from app.services.diagnosis_service import (
 router = APIRouter(prefix="/diagnoses", tags=["diagnoses"])
 
 ScriptParam = Query(Script.LATN, description="Javob yozuvi: latn — lotin, cyrl — кирилл")
-
-
-def error(status_code: int, code: str, message: str, images=None,
-          script: Script = Script.LATN) -> JSONResponse:
-    body = localize_error(ErrorResponse(code=code, message=message, images=images or []), script)
-    return JSONResponse(status_code=status_code, content=body.model_dump())
 
 
 def base_url(request: Request) -> str:
