@@ -33,6 +33,12 @@ class Settings(BaseSettings):
     # Yuklangan rasmlar saqlanadigan papka (keyinchalik S3/MinIO)
     storage_dir: str = "storage"
 
+    # Bilim bazasi: kasallik kartochkalari (tarif, belgilar, davolash)
+    knowledge_dir: str = "knowledge/diseases"
+    # Mijozga faqat agronom tasdiqlagan (approved) kartochka ko'rsatiladi.
+    # true — qoralamalar ham ko'rinadi. FAQAT o'z kompyuteringizda sinash uchun!
+    show_draft_cards: bool = False
+
     # Telegram bot (agronom). Qiymatlar .env da — token hech qachon kodga yozilmaydi.
     telegram_bot_token: str = ""
     agronomist_chat_ids: str = ""         # vergul bilan: "123456789,987654321"

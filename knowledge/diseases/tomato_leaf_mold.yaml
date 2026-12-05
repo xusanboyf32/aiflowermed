@@ -1,0 +1,48 @@
+id: tomato_leaf_mold
+status: draft
+name_uz: "Barg mog'ori (kladosporioz)"
+name_latin: "Passalora fulva (Cladosporium fulvum)"
+name_en: "Leaf mold"
+kind: "zamburug'"
+danger: "o'rtacha (issiqxonada yuqori)"
+summary: >-
+  Asosan issiqxonalarda, havo namligi yuqori (85% dan ortiq) bo'lganda rivojlanadi.
+  Barglar sarg'ayib quriydi, o'simlik zaiflashadi.
+
+signs:
+  - "Bargning ustki tomonida och yashil yoki sariq, chegarasi noaniq dog'lar."
+  - "Bargning ostki tomonida o'sha joyda zaytun-yashil yoki qo'ng'ir baxmalsimon qatlam."
+  - "Keyinroq barglar jigarrang tusga kirib, qurib qoladi."
+
+check_yourself:
+  - "Albatta bargning ORQA tomoniga qarang: baxmalsimon zaytun rangli qatlam bo'lsa — bu barg mog'ori."
+  - "Issiqxonada namlik qancha? Doim terlab tursa, kasallik aynan shundan."
+
+look_alikes:
+  - name: "Fitoftoroz"
+    difference: "Fitoftorozda orqadagi g'ubor oq va paxtasimon, dog'lar esa to'q va ho'l ko'rinishda."
+  - name: "Un shudring"
+    difference: "Un shudringda oq unsimon g'ubor ko'pincha bargning ustida ham bo'ladi (bu kasallik hozirgi modelda yo'q)."
+
+act_now:
+  - "Issiqxonani shamollating, namlikni 85% dan pastga tushiring — bu eng muhim chora."
+  - "Zararlangan barglarni ehtiyotkorlik bilan olib tashlang (sporalar to'kilmasin)."
+  - "Fungitsid bilan ishlov bering."
+  - "Ertalab sug'oring, kechqurun emas."
+
+treatment:
+  - group: "Fungitsidlar"
+    active_ingredients: ["difenokonazol", "xlorotalonil", "mankotseb", "mis saqlovchi preparatlar"]
+    product_examples: ["Skor", "Bravo", "Xom"]
+  - note: "Namlik pasaytirilmasa, preparat ta'siri past bo'ladi."
+
+prevention:
+  - "Issiqxonani muntazam shamollating."
+  - "O'simliklarni zich ekmang."
+  - "Chidamli navlarni tanlang."
+  - "Mavsum oxirida issiqxonani dezinfeksiya qiling."
+
+also_affects: []
+more_photos_request: "Bargning orqa tomonini yaqindan suratga olib yuboring — barg mog'orini aniqlashda eng muhim belgi shu yerda."
+sources:
+  - "CABI PlantwisePlus Knowledge Bank — Passalora fulva"

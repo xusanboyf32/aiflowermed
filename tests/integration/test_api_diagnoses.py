@@ -230,3 +230,67 @@ def test_agronomist_answer_appears_on_result_page(make_client):
     assert result["message"] == "Agronom javob berdi."
     assert result["agronomist"]["answer"].startswith("Bu kech fitoftoroz")
     assert result["agronomist"]["answered_at"]
+
+
+# ───────────────────────── kartochka (tavsiya) ─────────────────────────
+
+def test_draft_cards_are_hidden_from_customers(client):
+    """Kartochkalar hali tasdiqlanmagan (draft) — mijozga chiqmasligi kerak."""
+    body = client.post(URL, files=[jpg()]).json()
+    assert body["status"] == "diagnosed"
+    assert body["advice"] is None
+
+
+def test_diagnosed_result_has_advice_when_drafts_allowed(make_client):
+    with make_client(show_draft_cards=True) as c:
+        body = c.post(URL, files=[jpg()]).json()
+        again = c.get(body["result_url"].split("testserver")[-1]).json()
+    advice = body["advice"]
+    assert advice["disease_id"] == body["top"][0]["disease_id"]
+    assert advice["source"] == "model"
+    assert advice["approved"] is False
+    assert advice["card"]["name_uz"] == body["top"][0]["name"]
+    assert advice["text"]
+    assert again["advice"] == advice                      # GET ham xuddi shu javobni beradi
+
+
+def test_pending_review_has_no_advice(make_client):
+    with make_client(min_confidence=0.9999, show_draft_cards=True) as c:
+        body = c.post(URL, files=[jpg()]).json()
+    assert body["status"] == "pending_review"
+    assert body["advice"] is None
+
+
+def test_reviewed_result_uses_agronomist_label_card(make_client):
+    with make_client(min_confidence=0.9999, show_draft_cards=True) as c:
+        created = c.post(URL, files=[jpg()]).json()
+
+        async def review():
+            async with c.app.state.session_factory() as session:
+                await DiagnosisRepository(session).save_review(
+                    uuid.UUID(created["id"]), "Barg orqasida oq g'ubor bor, bu fitoftoroz.",
+                    "tomato_late_blight")
+        c.portal.call(review)
+        result = c.get(f"{URL}/{created['id']}").json()
+
+    advice = result["advice"]
+    assert advice["source"] == "agronomist"
+    assert advice["disease_id"] == "tomato_late_blight"
+    assert "Agronom xulosasi" in advice["text"]
+    assert "oq g'ubor bor" in advice["text"]
+    assert "agro-do'kondagi mutaxassis" in advice["text"]
+
+
+def test_unknown_disease_label_shows_only_agronomist_answer(make_client):
+    with make_client(min_confidence=0.9999, show_draft_cards=True) as c:
+        created = c.post(URL, files=[jpg()]).json()
+
+        async def review():
+            async with c.app.state.session_factory() as session:
+                await DiagnosisRepository(session).save_review(
+                    uuid.UUID(created["id"]), "Bu pomidor kuyasi (Tuta absoluta) zarari.", "unknown_disease")
+        c.portal.call(review)
+        result = c.get(f"{URL}/{created['id']}").json()
+
+    assert result["advice"] is None
+    assert result["agronomist"]["answer"].startswith("Bu pomidor kuyasi")

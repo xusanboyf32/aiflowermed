@@ -1,0 +1,45 @@
+id: tomato_target_spot
+status: draft
+name_uz: "Nishonsimon dog'lanish"
+name_latin: "Corynespora cassiicola"
+name_en: "Target spot"
+kind: "zamburug'"
+danger: "o'rtacha"
+summary: >-
+  Issiq va nam sharoitda, ayniqsa issiqxonalarda uchraydigan zamburug' kasalligi.
+  Barg, poya va mevani zararlaydi.
+
+signs:
+  - "Barglarda jigarrang dog'lar, ichida ichma-ich halqalar."
+  - "Dog' markazi ko'pincha och rangda, keyinroq yorilib tushishi mumkin."
+  - "Dog' atrofida sariq hoshiya."
+
+check_yourself:
+  - "Mevaga qarang: mevada botiq, jigarrang dog'lar bo'lishi mumkin."
+  - "Issiqxona yoki zich ekilgan joymi? Bu kasallik aynan shunday sharoitni yaxshi ko'radi."
+
+look_alikes:
+  - name: "Alternarioz"
+    difference: "Ko'rinishi juda o'xshash. Alternarioz ko'pincha qari barglardan boshlanadi. Aniq ajratish qiyin — davolash usullari o'xshash bo'lgani uchun xavotir olmang."
+
+act_now:
+  - "Zararlangan barglarni olib tashlang."
+  - "Pastki barglarni kesib, o'simlik ichini shamollating."
+  - "Fungitsid bilan ishlov bering."
+  - "Ertalab va faqat ildiz ostiga sug'oring."
+
+treatment:
+  - group: "Fungitsidlar"
+    active_ingredients: ["xlorotalonil", "mankotseb", "azoksistrobin", "difenokonazol"]
+    product_examples: ["Bravo", "Kvadris", "Skor"]
+  - note: "7–14 kunda takrorlang, preparatlarni almashtirib turing."
+
+prevention:
+  - "Zich ekmang, shamollatishni ta'minlang."
+  - "O'simlik qoldiqlarini yo'q qiling."
+  - "Almashlab ekish."
+
+also_affects: ["bodring", "soya"]
+more_photos_request: "Dog'larni yaqindan va mevani suratga olsangiz, aniqroq ayta olamiz."
+sources:
+  - "CABI PlantwisePlus Knowledge Bank — Corynespora cassiicola"

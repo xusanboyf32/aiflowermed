@@ -1,0 +1,48 @@
+id: tomato_septoria_leaf_spot
+status: draft
+name_uz: "Septorioz"
+name_latin: "Septoria lycopersici"
+name_en: "Septoria leaf spot"
+kind: "zamburug'"
+danger: "o'rtacha–yuqori"
+summary: >-
+  Barglarda juda ko'p mayda dog'lar hosil qiluvchi zamburug' kasalligi. Mevaga deyarli
+  tegmaydi, lekin barglarni to'kib, o'simlikni zaiflashtiradi va hosilni kamaytiradi.
+
+signs:
+  - "Barglarda ko'p sonli mayda (2–5 mm) dumaloq dog'lar."
+  - "Dog' o'rtasi kulrang yoki oqish, cheti to'q jigarrang."
+  - "Dog' ichida mayda qora nuqtalar (zamburug' tanachalari) ko'rinadi."
+  - "Kasallik pastki barglardan boshlanadi."
+
+check_yourself:
+  - "Dog' markazini kattalashtirib ko'ring: mayda qora nuqtalar bo'lsa — septorioz ehtimoli katta."
+  - "Mevaga qarang: septoriozda mevalar odatda sog'lom bo'ladi."
+
+look_alikes:
+  - name: "Alternarioz"
+    difference: "Alternariozda dog'lar kattaroq (1–2 sm) va ichida halqalar bor."
+  - name: "Bakterial dog'lanish"
+    difference: "Bakterial dog'lar ham mayda, lekin qoramtir, yog'li ko'rinishda va o'rtasi kulrang bo'lmaydi."
+
+act_now:
+  - "Dog'li barglarni uzib oling va yo'q qiling."
+  - "Fungitsid bilan ishlov bering."
+  - "Faqat ildiz ostiga sug'oring, barglarni ho'llamang."
+  - "Ho'l barglar bilan ishlamang — kasallik qo'l va asboblar orqali tarqaladi."
+
+treatment:
+  - group: "Fungitsidlar"
+    active_ingredients: ["xlorotalonil", "mankotseb", "azoksistrobin", "mis saqlovchi preparatlar"]
+    product_examples: ["Bravo", "Kvadris", "Xom"]
+  - note: "7–10 kunda takrorlang, preparatlarni almashtirib turing."
+
+prevention:
+  - "Almashlab ekish (2–3 yil)."
+  - "O'simlik qoldiqlari va begona o'tlarni (ayniqsa ituzumdoshlar) yo'q qiling."
+  - "Tuproqni mulchalang."
+
+also_affects: []
+more_photos_request: "Dog'larni juda yaqindan suratga olsangiz (qora nuqtalar ko'rinsin), aniqroq ayta olamiz."
+sources:
+  - "CABI PlantwisePlus Knowledge Bank — Septoria lycopersici"

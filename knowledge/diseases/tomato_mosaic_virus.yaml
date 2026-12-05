@@ -1,0 +1,47 @@
+id: tomato_mosaic_virus
+status: draft
+name_uz: "Mozaika virusi"
+name_latin: "Tomato mosaic virus (ToMV)"
+name_en: "Tomato mosaic virus"
+kind: "virus"
+danger: "yuqori"
+summary: >-
+  Virusli kasallik — uni DAVOLAB BO'LMAYDI, hech qanday preparat virusni yo'qotmaydi.
+  Asosiy vazifa: boshqa o'simliklarga yuqishini to'xtatish. Virus qo'l, asboblar,
+  kiyim va urug' orqali oson yuqadi.
+
+signs:
+  - "Bargda och yashil va to'q yashil joylar navbatlashib, mozaika naqshi hosil qiladi."
+  - "Barglar burishgan, notekis, ba'zan ipsimon ingichka bo'ladi."
+  - "O'simlik o'sishdan orqada qoladi."
+
+check_yourself:
+  - "Yosh, yuqoridagi barglarga qarang — naqsh ularda yaxshiroq ko'rinadi."
+  - "Mevaga qarang: notekis pishish, ichki qo'ng'ir dog'lar bo'lishi mumkin."
+  - "Atrofdagi o'simliklarni tekshiring: virus odatda qator bo'ylab tarqaladi."
+
+look_alikes:
+  - name: "Ozuqa yetishmasligi (magniy, azot)"
+    difference: "Ozuqa yetishmasligida sarg'ayish tartibli bo'ladi (masalan, tomirlar orasida, pastki barglarda), mozaika naqshi va burishish bo'lmaydi."
+  - name: "Sariq barg burishish virusi"
+    difference: "U oqqanot orqali yuqadi; barglar tepaga buraladi va chetlari sarg'ayadi."
+
+act_now:
+  - "Kasal o'simlikni ildizi bilan sug'urib, daladan olib chiqib yo'q qiling."
+  - "Kasal o'simlikka tekkandan keyin qo'llarni sovun bilan yuving, asboblarni dezinfeksiya qiling."
+  - "O'simliklar orasida ishlaganda chekmang — tamaki mahsulotlari virusni yuqtirishi mumkin."
+  - "Atrofdagi o'simliklarni bir necha kun kuzatib turing."
+
+treatment:
+  - note: "Virusga qarshi preparat yo'q. Kimyoviy dori sotib olishga pul sarflamang — profilaktika va kasal o'simlikni yo'q qilish yagona yo'l."
+
+prevention:
+  - "Virusga chidamli navlarni tanlang (urug' paketida ToMV yoki Tm belgisi)."
+  - "Ishonchli, ishlov berilgan urug' ishlating."
+  - "Asboblarni muntazam dezinfeksiya qiling."
+  - "Kasal o'simlik qoldiqlarini tuproqda qoldirmang."
+
+also_affects: ["qalampir"]
+more_photos_request: "Butun o'simlikni va yuqoridagi yosh barglarni suratga olsangiz, aniqroq ayta olamiz."
+sources:
+  - "CABI PlantwisePlus Knowledge Bank — Tomato mosaic virus"

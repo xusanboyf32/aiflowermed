@@ -1,0 +1,56 @@
+# Kasallik kartochkasi. Mijozga AI yoki agronom shu kasallikni aniqlaganda ko'rsatiladi.
+# status: draft  → agronom hali tekshirmagan (mijozga ko'rsatilmaydi)
+# status: approved → agronom tasdiqlagan
+id: tomato_late_blight
+status: draft
+name_uz: "Fitoftoroz (kech fitoftoroz)"
+name_latin: "Phytophthora infestans"
+name_en: "Late blight"
+kind: "zamburug'simon organizm (oomitset)"
+danger: "juda yuqori"
+summary: >-
+  Pomidorning eng xavfli kasalliklaridan biri. Salqin va nam havoda bir necha kun
+  ichida butun ekinni nobud qilishi mumkin, shuning uchun tez choralar ko'rish kerak.
+
+signs:
+  - "Dog'lar katta, shakli notekis, to'q jigarrang yoki qoramtir."
+  - "Dog'lar ko'pincha barg cheti va uchidan boshlanib, ichkariga tarqaladi."
+  - "Dog' atrofi xira yashil, suv shimgandek (ho'l) ko'rinadi."
+
+check_yourself:
+  - "Bargning orqa tomoniga qarang: nam havoda yoki ertalab dog' chetida oq, paxtasimon g'ubor bo'lsa — bu deyarli aniq fitoftoroz."
+  - "Poyani tekshiring: poyada qora-jigarrang cho'zinchoq dog'lar paydo bo'ladi."
+  - "Mevaga qarang: mevada qattiq, qo'ng'ir-jigarrang, moysimon dog'lar bo'ladi."
+
+look_alikes:
+  - name: "Alternarioz (erta fitoftoroz)"
+    difference: "Alternariozda dog'lar kichikroq, yumaloq, ichida nishonga o'xshash halqalar bor va odatda pastki, qari barglardan boshlanadi. Oq g'ubor bo'lmaydi."
+  - name: "Bakterial dog'lanish"
+    difference: "Bakterial dog'lar ancha mayda (2–3 mm), ko'p sonli va oq g'ubor hosil qilmaydi."
+
+act_now:
+  - "Kasal barglarni uzib oling va yoqib yuboring yoki daladan uzoqda ko'mib tashlang. Kompostga tashlamang — kasallik u yerda saqlanib qoladi."
+  - "Fungitsid bilan ishlov bering (pastdagi ro'yxatga qarang). Kasallik boshlanganda tizimli preparatlar eng yaxshi natija beradi."
+  - "Faqat ildiz ostiga sug'oring, barglarni ho'llamang. Kechqurun sug'ormang — barg tunda nam qolmasin."
+  - "Pastki barglarni yerdan 20–30 sm balandlikkacha olib tashlang, qatorlar orasini shamollatib turing."
+  - "Yaqinda kartoshka bo'lsa, uni ham tekshiring — bu kasallik ikkalasiga ham yuqadi."
+
+treatment:
+  - group: "Tizimli fungitsidlar (kasallik boshlanganda)"
+    active_ingredients: ["metalaksil-M + mankotseb", "dimetomorf + mankotseb", "simoksanil + mis yoki famoksadon"]
+    product_examples: ["Ridomil Gold MZ", "Akrobat MC", "Kurzat R"]
+  - group: "Kontakt (himoya) preparatlar (oldini olish uchun)"
+    active_ingredients: ["mis xlorokisi", "Bordo suyuqligi (1%)", "mankotseb"]
+    product_examples: ["Xom", "Bordo suyuqligi"]
+  - note: "7–10 kunda takrorlang. Bitta preparatni ketma-ket ishlatmang, ta'sir etuvchi moddasi har xil preparatlarni almashtirib turing — aks holda kasallik ularga chidamli bo'lib qoladi."
+
+prevention:
+  - "Ekishda qatorlar orasini keng qoldiring, o'simliklar shamollab tursin."
+  - "Pomidorni kartoshkadan uzoqroqqa eking."
+  - "Nam va salqin ob-havo boshlanishidan oldin himoya preparati bilan ishlov bering."
+  - "O'simlik qoldiqlarini kuzda yig'ib yo'q qiling."
+
+also_affects: ["kartoshka"]
+more_photos_request: "Bargning orqa tomonini, poya va mevani yaqindan suratga olib yuborsangiz, fitoftorozmi yoki alternariozmi — aniqroq ajratib beramiz."
+sources:
+  - "CABI PlantwisePlus Knowledge Bank — Phytophthora infestans"
