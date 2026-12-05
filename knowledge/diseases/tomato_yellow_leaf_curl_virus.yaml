@@ -6,7 +6,7 @@ name_en: "Tomato yellow leaf curl virus"
 kind: "virus (oqqanot tarqatadi)"
 danger: "juda yuqori"
 summary: >-
-  Virusli kasallik, uni tamaki oqqanoti (Bemisia tabaci) tarqatadi. O'simlikni
+  Virusli kasallik, uni tamaki oqqanoti (`Bemisia tabaci`) tarqatadi. O'simlikni
   DAVOLAB BO'LMAYDI. Erta zararlangan o'simlik deyarli hosil bermaydi. Asosiy kurash —
   oqqanotga qarshi va kasal o'simliklarni yo'q qilish.
 
@@ -38,7 +38,7 @@ treatment:
   - note: "Virusning o'ziga qarshi dori yo'q. Insektitsidlarni almashtirib turing — oqqanot tez chidamli bo'lib qoladi."
 
 prevention:
-  - "Virusga chidamli navlar (urug' paketida TYLCV yoki Ty belgisi)."
+  - "Virusga chidamli navlar (urug' paketida `TYLCV` yoki `Ty` belgisi)."
   - "Ko'chatlarni oqqanotdan himoyalangan joyda yetishtiring."
   - "Begona o'tlarni yo'q qiling — oqqanot ularda yashaydi."
   - "Mavsumlar orasida pomidorsiz tanaffus qiling."

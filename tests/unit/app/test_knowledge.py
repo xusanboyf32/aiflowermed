@@ -118,3 +118,35 @@ def test_agronomist_note_is_in_text(cards):
                        agronomist_note="Pastki barglarni bugun olib tashlang.")
     assert text.startswith("🌿 Agronom xulosasi")
     assert "Pastki barglarni bugun olib tashlang." in text
+
+
+# ───────────── lotincha atamalar belgisi (`...`) ─────────────
+
+def _strings(obj):
+    if isinstance(obj, str):
+        yield obj
+    elif isinstance(obj, dict):
+        for v in obj.values():
+            yield from _strings(v)
+    elif isinstance(obj, list):
+        for v in obj:
+            yield from _strings(v)
+
+
+def test_latin_marks_are_closed(cards):
+    """`Bemisia tabaci` — ochilgan belgi yopilishi kerak, aks holda matnning yarmi o'girilmay qoladi."""
+    for card in cards.values():
+        for text in _strings(card.model_dump()):
+            assert text.count("`") % 2 == 0, f"{card.id}: yopilmagan ` belgisi: {text!r}"
+
+
+def test_marked_terms_stay_latin_in_cyrillic(cards):
+    from app.i18n.localize import Script, converter, localize_card, protected_terms
+
+    card = cards["tomato_yellow_leaf_curl_virus"]
+    cyr = localize_card(card, converter(Script.CYRL, protected_terms(card)))
+    lat = localize_card(card, converter(Script.LATN))
+
+    assert "оққаноти (Bemisia tabaci)" in cyr.summary
+    assert any("TYLCV ёки Ty белгиси" in x for x in cyr.prevention)
+    assert "(Bemisia tabaci)" in lat.summary and "`" not in lat.summary     # lotinda belgi ko'rinmaydi
