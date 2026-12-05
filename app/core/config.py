@@ -29,6 +29,9 @@ class Settings(BaseSettings):
     db_password: str = ""
     # To'liq manzil berilsa — alohida qiymatlar o'rniga shu ishlatiladi (testlar, Docker, server)
     database_url_override: str | None = None
+    # Ishga tushishda baza migratsiyasi koddagi bilan mosligini tekshirish (fail fast).
+    # Faqat testlarda o'chiriladi — ular jadvallarni migratsiyasiz yaratadi.
+    check_migrations: bool = True
 
     # Yuklangan rasmlar saqlanadigan papka (keyinchalik S3/MinIO)
     storage_dir: str = "storage"
@@ -38,6 +41,14 @@ class Settings(BaseSettings):
     # Mijozga faqat agronom tasdiqlagan (approved) kartochka ko'rsatiladi.
     # true — qoralamalar ham ko'rinadi. FAQAT o'z kompyuteringizda sinash uchun!
     show_draft_cards: bool = False
+
+    # Auth. Kalit .env da — kodga/gitga yozilmaydi. Kamida 32 belgi.
+    #   python -c "import secrets; print(secrets.token_urlsafe(48))"
+    jwt_secret: str = ""
+    access_token_minutes: int = 15
+    refresh_token_days: int = 3
+    # Refresh cookie faqat HTTPS orqali yuborilsin. Lokal http://127.0.0.1 da sinash uchun — false.
+    cookie_secure: bool = True
 
     # Telegram bot (agronom). Qiymatlar .env da — token hech qachon kodga yozilmaydi.
     telegram_bot_token: str = ""

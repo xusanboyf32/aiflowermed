@@ -28,6 +28,10 @@ def isolated_settings(monkeypatch):
         if key.startswith("AIFM_") and key != "AIFM_TEST_DATABASE_URL":
             monkeypatch.delenv(key)
     monkeypatch.setitem(Settings.model_config, "env_file", None)
+    # Testlar jadvallarni create_all bilan yaratadi (alembic_version yo'q).
+    # Migratsiya tekshiruvining o'zi test_schema_check.py da alohida sinovdan o'tadi.
+    monkeypatch.setenv("AIFM_CHECK_MIGRATIONS", "false")
+    monkeypatch.setenv("AIFM_JWT_SECRET", "test-secret-" + "x" * 40)
 
 
 @pytest.fixture

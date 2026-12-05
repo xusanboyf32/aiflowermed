@@ -20,6 +20,7 @@ from app.bot.notifier import ReviewNotifier
 from app.bot.review_flow import ReviewFlow
 from app.bot.telegram import TelegramReviewSender
 from app.core.config import get_settings
+from app.db.schema_check import ensure_schema_is_current
 from app.db.session import make_engine, make_session_factory
 from app.storage.local import LocalImageStorage
 
@@ -33,6 +34,8 @@ async def main() -> None:
         raise SystemExit(".env da AIFM_TELEGRAM_BOT_TOKEN va AIFM_AGRONOMIST_CHAT_IDS yozilmagan")
 
     engine = make_engine(settings.database_url)
+    if settings.check_migrations:
+        await ensure_schema_is_current(engine)
     session_factory = make_session_factory(engine)
     bot = Bot(settings.telegram_bot_token)
     dp = Dispatcher(storage=MemoryStorage())

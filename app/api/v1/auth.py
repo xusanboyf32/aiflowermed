@@ -1,0 +1,79 @@
+"""
+POST /api/v1/auth/register — ro'yxatdan o'tish (username + parol)
+POST /api/v1/auth/login    — kirish: access token (javobda) + refresh token (httpOnly cookie)
+POST /api/v1/auth/refresh  — yangi access token (cookie'dagi refresh token bilan; rotation)
+POST /api/v1/auth/logout   — chiqish: shu qurilmadagi sessiya bekor, cookie o'chiriladi
+GET  /api/v1/auth/me       — joriy foydalanuvchi (Authorization: Bearer <access token>)
+
+Xatolar (AuthError) main.py dagi umumiy handler orqali {code, message} ko'rinishida qaytadi.
+"""
+
+from fastapi import APIRouter, Cookie, Depends, Response
+
+from app.api.deps import get_auth_service, get_current_user, get_token_repo, get_user_repo
+from app.auth.cookies import REFRESH_COOKIE, clear_refresh_cookie, set_refresh_cookie
+from app.auth.schemas import LoginRequest, RegisterRequest, TokenResponse, UserOut
+from app.auth.service import AuthService, LoginResult
+from app.core.config import Settings, get_settings
+from app.db.models import User
+from app.domain.schemas import ErrorResponse
+from app.repositories.token_repo import RefreshTokenRepository
+from app.repositories.user_repo import UserRepository
+
+router = APIRouter(prefix="/auth", tags=["auth"])
+
+RefreshCookie = Cookie(None, alias=REFRESH_COOKIE, include_in_schema=False)
+
+
+def _token_response(result: LoginResult, response: Response, settings: Settings) -> TokenResponse:
+    set_refresh_cookie(response, result.refresh_token, result.refresh_expires_in, settings.cookie_secure)
+    return TokenResponse(access_token=result.access_token, expires_in=result.access_expires_in,
+                         user=UserOut.model_validate(result.user))
+
+
+@router.post("/register", response_model=UserOut, status_code=201,
+             responses={409: {"model": ErrorResponse}, 422: {"model": ErrorResponse}},
+             summary="Ro'yxatdan o'tish")
+async def register(body: RegisterRequest, repo: UserRepository = Depends(get_user_repo),
+                   service: AuthService = Depends(get_auth_service)):
+    return UserOut.model_validate(await service.register(repo, body.username, body.password))
+
+
+@router.post("/login", response_model=TokenResponse,
+             responses={401: {"model": ErrorResponse}, 403: {"model": ErrorResponse}},
+             summary="Kirish")
+async def login(body: LoginRequest, response: Response,
+                users: UserRepository = Depends(get_user_repo),
+                tokens: RefreshTokenRepository = Depends(get_token_repo),
+                service: AuthService = Depends(get_auth_service),
+                settings: Settings = Depends(get_settings)):
+    result = await service.login(users, tokens, body.username, body.password)
+    return _token_response(result, response, settings)
+
+
+@router.post("/refresh", response_model=TokenResponse, responses={401: {"model": ErrorResponse}},
+             summary="Access tokenni yangilash (refresh cookie bilan)")
+async def refresh(response: Response, refresh_token: str | None = RefreshCookie,
+                  users: UserRepository = Depends(get_user_repo),
+                  tokens: RefreshTokenRepository = Depends(get_token_repo),
+                  service: AuthService = Depends(get_auth_service),
+                  settings: Settings = Depends(get_settings)):
+    result = await service.refresh(users, tokens, refresh_token)
+    return _token_response(result, response, settings)
+
+
+@router.post("/logout", status_code=204, summary="Chiqish")
+async def logout(refresh_token: str | None = RefreshCookie,
+                 tokens: RefreshTokenRepository = Depends(get_token_repo),
+                 service: AuthService = Depends(get_auth_service),
+                 settings: Settings = Depends(get_settings)):
+    await service.logout(tokens, refresh_token)
+    response = Response(status_code=204)
+    clear_refresh_cookie(response, settings.cookie_secure)
+    return response
+
+
+@router.get("/me", response_model=UserOut, responses={401: {"model": ErrorResponse}},
+            summary="Joriy foydalanuvchi")
+async def me(user: User = Depends(get_current_user)):
+    return UserOut.model_validate(user)
