@@ -5,14 +5,16 @@ Telegram o'rniga soxta yuboruvchi (FakeSender) ishlatiladi — u xabarlarni ro'y
 Telegram'ning haqiqiy serveriga hech narsa yuborilmaydi.
 """
 
+import asyncio
 import uuid
 
 import pytest
 
 from app.bot.notifier import ReviewNotifier
-from app.bot.review_flow import ReviewFlow, SubmitResult
+from app.bot.review_flow import ReviewFlow, ReviewTarget, SubmitResult
 from app.db.models import Diagnosis, DiagnosisImage, DiagnosisStatusDB
 from app.db.session import make_session_factory
+from app.domain.review import NewDiseaseInput, ReviewInput
 from app.repositories.diagnosis_repo import DiagnosisRepository
 from app.storage.local import LocalImageStorage
 
@@ -107,46 +109,93 @@ async def test_telegram_failure_is_retried_later(factory, storage):
 
 # ───────────────────────── agronom javobi ─────────────────────────
 
-ANSWER = "Bu kech fitoftoroz. Nam havo sabab. Kasal barglarni olib tashlang."
+NEW = NewDiseaseInput("Pomidor kuyasi", "Barg ichida oqish yo'llar, keyin barg quriydi.",
+                      "Feromon tutqichlar, insektitsid bilan ishlov.")
 
 
-async def test_submit_saves_answer_and_label(factory, storage):
+def review(*labels, **kw) -> ReviewInput:
+    return ReviewInput(image_labels=list(labels), reviewer_id=111, **kw)
+
+
+async def test_target_returns_model_labels(factory, storage):
     did = await add_diagnosis(factory, storage)
-    result = await ReviewFlow(factory).submit(did, ANSWER, "tomato_late_blight")
+    target = await ReviewFlow(factory).target(did)
+    assert target == ReviewTarget(did, ["tomato_late_blight"])
+
+
+async def test_target_for_reviewed_or_missing(factory, storage):
+    flow = ReviewFlow(factory)
+    did = await add_diagnosis(factory, storage)
+    await flow.submit(did, review("tomato_late_blight"))
+    assert await flow.target(did) == SubmitResult.ALREADY_REVIEWED
+    assert await flow.target(uuid.uuid4()) == SubmitResult.NOT_FOUND
+
+
+async def test_submit_saves_labels_note_and_reviewer(factory, storage):
+    did = await add_diagnosis(factory, storage)
+    result = await ReviewFlow(factory).submit(did, review("tomato_late_blight", note="Nam havo sabab."))
 
     assert result == SubmitResult.SAVED
     d = await get(factory, did)
     assert d.status == "reviewed"
-    assert d.agronomist_answer == ANSWER
     assert d.agronomist_label == "tomato_late_blight"
+    assert d.images[0].agronomist_label == "tomato_late_blight"
+    assert d.agronomist_answer == "Nam havo sabab."
+    assert d.reviewed_by == 111
 
 
-async def test_submit_unknown_disease_label(factory, storage):
+async def test_submit_new_disease(factory, storage):
     did = await add_diagnosis(factory, storage)
-    assert await ReviewFlow(factory).submit(did, ANSWER, "unknown_disease") == SubmitResult.SAVED
+    assert await ReviewFlow(factory).submit(did, review("unknown_disease", new_disease=NEW)) == \
+        SubmitResult.SAVED
+    assert (await get(factory, did)).proposal.name == "Pomidor kuyasi"
 
 
-@pytest.mark.parametrize("answer,label,expected", [
-    ("qisqa", "tomato_late_blight", SubmitResult.TOO_SHORT),
-    (ANSWER, "tomato_nonexistent", SubmitResult.BAD_LABEL),
+@pytest.mark.parametrize("rev,expected", [
+    (review("tomato_nonexistent"), SubmitResult.BAD_LABEL),
+    (review("tomato_healthy", "tomato_healthy"), SubmitResult.WRONG_IMAGE_COUNT),
+    (review("tomato_healthy", note="x" * 501), SubmitResult.NOTE_TOO_LONG),
+    (review("unknown_disease"), SubmitResult.NEW_DISEASE_REQUIRED),
+    (review("unknown_disease", new_disease=NewDiseaseInput("Ku", "qisqa", "yo'q")),
+     SubmitResult.NEW_DISEASE_INCOMPLETE),
 ])
-async def test_submit_validation(factory, storage, answer, label, expected):
+async def test_submit_validation(factory, storage, rev, expected):
     did = await add_diagnosis(factory, storage)
-    assert await ReviewFlow(factory).submit(did, answer, label) == expected
+    assert await ReviewFlow(factory).submit(did, rev) == expected
     assert (await get(factory, did)).status == "pending_review"     # hech narsa saqlanmadi
 
 
 async def test_submit_twice_keeps_first_answer(factory, storage):
     did = await add_diagnosis(factory, storage)
     flow = ReviewFlow(factory)
-    await flow.submit(did, ANSWER, "tomato_late_blight")
-    assert await flow.submit(did, "Boshqa javob, ikkinchi marta", "tomato_healthy") == \
-        SubmitResult.ALREADY_REVIEWED
+    await flow.submit(did, review("tomato_late_blight"))
+    assert await flow.submit(did, review("tomato_healthy")) == SubmitResult.ALREADY_REVIEWED
     assert (await get(factory, did)).agronomist_label == "tomato_late_blight"
 
 
+async def test_two_agronomists_at_the_same_time_only_first_wins(factory, storage, engine):
+    """
+    Ikki agronom (yoki "Yuborish" ikki marta tez bosilsa) BIR VAQTDA javob beradi.
+    Qulfsiz ikkalasi ham "saqlandi" deb javob olardi, bazada esa oxirgisi qolardi.
+    To'g'risi: bittasi saqlanadi, ikkinchisi "allaqachon javob berilgan" oladi.
+    """
+    if engine.dialect.name != "postgresql":
+        pytest.skip("Qator qulfi (SELECT ... FOR UPDATE) faqat PostgreSQL'da tekshiriladi")
+    did = await add_diagnosis(factory, storage)
+    flow = ReviewFlow(factory)
+
+    results = await asyncio.gather(
+        flow.submit(did, ReviewInput(["tomato_late_blight"], note="A", reviewer_id=111)),
+        flow.submit(did, ReviewInput(["tomato_healthy"], note="B", reviewer_id=222)),
+    )
+
+    assert sorted(r.value for r in results) == ["already_reviewed", "saved"]
+    winner = "A" if results[0] == SubmitResult.SAVED else "B"
+    assert (await get(factory, did)).agronomist_answer == winner    # g'olibning javobi buzilmagan
+
+
 async def test_submit_unknown_diagnosis(factory):
-    assert await ReviewFlow(factory).submit(uuid.uuid4(), ANSWER, "tomato_healthy") == \
+    assert await ReviewFlow(factory).submit(uuid.uuid4(), review("tomato_healthy")) == \
         SubmitResult.NOT_FOUND
 
 

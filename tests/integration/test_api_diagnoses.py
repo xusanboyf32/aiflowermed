@@ -18,6 +18,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 from app.core.config import Settings  # noqa: E402
 from app.db.base import Base  # noqa: E402
 from app.db.session import make_engine  # noqa: E402
+from app.domain.review import NewDiseaseInput, ReviewInput  # noqa: E402
 from app.repositories.diagnosis_repo import DiagnosisRepository  # noqa: E402
 from app.main import create_app  # noqa: E402
 from tests.helpers.images import leaf_image, to_bytes  # noqa: E402
@@ -47,7 +48,8 @@ def make_client(tmp_path, db_url):
     passport = make_model_dir(tmp_path, ("tomato_late_blight", "tomato_healthy", "tomato_mosaic_virus"))
 
     def _make(**overrides):
-        settings = Settings(model_passport=str(passport), database_url_override=db_url,
+        # _env_file=None — sizning .env faylingiz testga aralashmasin (aniq, versiyaga bog'liq emas)
+        settings = Settings(_env_file=None, model_passport=str(passport), database_url_override=db_url,
                             storage_dir=str(tmp_path / "storage"), **overrides)
         return TestClient(create_app(settings))
     return _make
@@ -57,6 +59,16 @@ def make_client(tmp_path, db_url):
 def client(make_client):
     with make_client() as c:
         yield c
+
+
+def review(client, diagnosis_id, *labels, note=None, new_disease=None):
+    """Agronom javobini to'g'ridan-to'g'ri bazaga yozadi (botni chetlab)."""
+    async def _save():
+        async with client.app.state.session_factory() as session:
+            await DiagnosisRepository(session).save_review(
+                uuid.UUID(diagnosis_id),
+                ReviewInput(image_labels=list(labels), note=note, new_disease=new_disease, reviewer_id=1))
+    client.portal.call(_save)
 
 
 def jpg(img=None, name="barg.jpg"):
@@ -100,6 +112,18 @@ def test_good_leaf_photo_is_diagnosed(client):
     assert best["disease_id"] == "tomato_healthy"            # mitti modelda: yashil kanal → 1-toifa
     assert best["name"] == "Sog'lom barg"                    # o'zbekcha nom
     assert 0 <= best["probability"] <= 1
+
+
+def test_diseased_photo_decides_the_result(client):
+    """Sog'lom + kasal barg → umumiy natija kasal (o'rtacha emas). Ziddiyat ham emas."""
+    # Mitti model rasm markazining rangiga qaraydi: markazi ko'k fon → 2-toifa (mozaika)
+    bluish = leaf_image(leaf_box=(20, 20, 250, 250), background=(60, 90, 200))
+    r = client.post(URL, files=[jpg(name="1.jpg"), jpg(bluish, "2.jpg")])
+    assert r.status_code == 201, r.text
+    body = r.json()
+    assert [p["disease_id"] for p in body["per_image"]] == ["tomato_healthy", "tomato_mosaic_virus"]
+    assert body["top"][0]["disease_id"] == "tomato_mosaic_virus"
+    assert "images_disagree" not in body["review_reasons"]
 
 
 def test_several_photos_are_combined(client):
@@ -167,7 +191,7 @@ def test_app_refuses_to_start_with_tampered_model(tmp_path):
     with open(tmp_path / "tiny.onnx", "ab") as f:
         f.write(b"\x00")
     with pytest.raises(ModelIntegrityError):
-        with TestClient(create_app(Settings(model_passport=str(passport)))):
+        with TestClient(create_app(Settings(_env_file=None, model_passport=str(passport)))):
             pass
 
 
@@ -212,24 +236,44 @@ def test_invalid_id_returns_422(client):
 
 
 def test_agronomist_answer_appears_on_result_page(make_client):
-    """Agronom javob bergach (keyinchalik Telegram orqali), foydalanuvchi o'z havolasida uni ko'radi."""
+    """Agronom javob bergach (Telegram orqali), foydalanuvchi o'z havolasida uni ko'radi."""
     with make_client(min_confidence=0.9999) as c:
-        created = c.post(URL, files=[jpg()]).json()
+        created = c.post(URL, files=[jpg(), jpg(name="2.jpg")]).json()
         assert created["status"] == "pending_review"
-
-        async def review():
-            async with c.app.state.session_factory() as session:
-                await DiagnosisRepository(session).save_review(
-                    uuid.UUID(created["id"]), "Bu kech fitoftoroz. Kasal barglarni olib tashlang.",
-                    "tomato_late_blight")
-        c.portal.call(review)
-
+        review(c, created["id"], "tomato_healthy", "tomato_late_blight", note="Pastki barglardan boshlangan.")
         result = c.get(f"{URL}/{created['id']}").json()
 
     assert result["status"] == "reviewed"
     assert result["message"] == "Agronom javob berdi."
-    assert result["agronomist"]["answer"].startswith("Bu kech fitoftoroz")
-    assert result["agronomist"]["answered_at"]
+    a = result["agronomist"]
+    assert a["label"] == "tomato_late_blight"                       # umumiy xulosa — eng xavflisi
+    assert a["label_name"] == "Fitoftoroz (kech fitoftoroz)"
+    assert a["note"] == "Pastki barglardan boshlangan."
+    assert a["answered_at"]
+    assert [im["agronomist_label"] for im in result["per_image"]] == ["tomato_healthy", "tomato_late_blight"]
+
+
+def test_not_tomato_leaf_shows_retake_message(make_client):
+    with make_client(min_confidence=0.9999, show_draft_cards=True) as c:
+        created = c.post(URL, files=[jpg()]).json()
+        review(c, created["id"], "not_tomato_leaf")
+        result = c.get(f"{URL}/{created['id']}").json()
+    assert result["message"].startswith("🚫")
+    assert result["advice"] is None
+    assert result["agronomist"]["note"] is None
+
+
+def test_new_disease_is_shown_with_disclaimer(make_client):
+    nd = NewDiseaseInput("Pomidor kuyasi", "Barg ichida oqish yo'llar, keyin barg quriydi.",
+                         "Feromon tutqichlar va insektitsid.")
+    with make_client(min_confidence=0.9999, show_draft_cards=True) as c:
+        created = c.post(URL, files=[jpg()]).json()
+        review(c, created["id"], "unknown_disease", new_disease=nd)
+        result = c.get(f"{URL}/{created['id']}").json()
+    assert result["advice"] is None
+    new = result["agronomist"]["new_disease"]
+    assert new["name"] == "Pomidor kuyasi"
+    assert "agro-do'kondagi mutaxassis" in new["disclaimer"]
 
 
 # ───────────────────────── kartochka (tavsiya) ─────────────────────────
@@ -264,13 +308,7 @@ def test_pending_review_has_no_advice(make_client):
 def test_reviewed_result_uses_agronomist_label_card(make_client):
     with make_client(min_confidence=0.9999, show_draft_cards=True) as c:
         created = c.post(URL, files=[jpg()]).json()
-
-        async def review():
-            async with c.app.state.session_factory() as session:
-                await DiagnosisRepository(session).save_review(
-                    uuid.UUID(created["id"]), "Barg orqasida oq g'ubor bor, bu fitoftoroz.",
-                    "tomato_late_blight")
-        c.portal.call(review)
+        review(c, created["id"], "tomato_late_blight", note="Barg orqasida oq g'ubor bor.")
         result = c.get(f"{URL}/{created['id']}").json()
 
     advice = result["advice"]
@@ -281,16 +319,12 @@ def test_reviewed_result_uses_agronomist_label_card(make_client):
     assert "agro-do'kondagi mutaxassis" in advice["text"]
 
 
-def test_unknown_disease_label_shows_only_agronomist_answer(make_client):
+def test_undetermined_label_shows_only_agronomist_answer(make_client):
     with make_client(min_confidence=0.9999, show_draft_cards=True) as c:
         created = c.post(URL, files=[jpg()]).json()
-
-        async def review():
-            async with c.app.state.session_factory() as session:
-                await DiagnosisRepository(session).save_review(
-                    uuid.UUID(created["id"]), "Bu pomidor kuyasi (Tuta absoluta) zarari.", "unknown_disease")
-        c.portal.call(review)
+        review(c, created["id"], "undetermined", note="Rasm juda uzoqdan olingan.")
         result = c.get(f"{URL}/{created['id']}").json()
 
     assert result["advice"] is None
-    assert result["agronomist"]["answer"].startswith("Bu pomidor kuyasi")
+    assert "qayta suratga oling" in result["message"]
+    assert result["agronomist"]["note"] == "Rasm juda uzoqdan olingan."

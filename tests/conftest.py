@@ -11,9 +11,23 @@ import os
 import pytest
 from sqlalchemy import text
 
+from app.core.config import Settings
 from app.db import models  # noqa: F401
 from app.db.base import Base
 from app.db.session import make_engine, make_session_factory
+
+
+@pytest.fixture(autouse=True)
+def isolated_settings(monkeypatch):
+    """
+    Testlar dasturchining .env fayliga va AIFM_* o'zgaruvchilariga bog'liq bo'lmasin.
+    Aks holda kimdir .env da chegarani o'zgartirsa, testlar "o'z-o'zidan" buziladi
+    (CI'da .env yo'q — u yerda o'tadi, kompyuterda yiqiladi).
+    """
+    for key in list(os.environ):
+        if key.startswith("AIFM_") and key != "AIFM_TEST_DATABASE_URL":
+            monkeypatch.delenv(key)
+    monkeypatch.setitem(Settings.model_config, "env_file", None)
 
 
 @pytest.fixture

@@ -20,6 +20,26 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
 
+    # Baza testlari haqiqiy PostgreSQL'da (SQLite qatorlarni qulflamaydi — Postgres'ga xos
+    # xatolar, masalan ikki agronomning bir vaqtdagi javobi, faqat shu yerda ushlanadi)
+    services:
+      postgres:
+        image: postgres:15
+        env:
+          POSTGRES_USER: aifm
+          POSTGRES_PASSWORD: aifm
+          POSTGRES_DB: aifm_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U aifm"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+
+    env:
+      AIFM_TEST_DATABASE_URL: postgresql+asyncpg://aifm:aifm@localhost:5432/aifm_test
+
     steps:
       - name: Kodni olish
         uses: actions/checkout@v4

@@ -31,8 +31,11 @@ from app.domain.schemas import (
     DiagnosisResponse,
     DiagnosisStatus,
     DiseaseScore,
+    NewDiseaseOut,
+    PerImageScore,
 )
-from app.knowledge.cards import KnowledgeBase, render_text
+from app.domain.labels import NOT_TOMATO_LEAF, UNDETERMINED, UNKNOWN_DISEASE, label_name
+from app.knowledge.cards import DISCLAIMER, KnowledgeBase, render_text
 from app.repositories.diagnosis_repo import DiagnosisRepository
 from app.storage.local import LocalImageStorage
 
@@ -43,6 +46,15 @@ MESSAGES = {
     DiagnosisStatus.PENDING_REVIEW: ("Model aniq javob bera olmadi. Rasmlaringiz agronomga yuborildi — "
                                      "javob shu sahifada paydo bo'ladi."),
     DiagnosisStatus.REVIEWED: "Agronom javob berdi.",
+}
+
+# Agronom xulosasiga qarab mijozga boshqacha xabar
+REVIEWED_MESSAGES = {
+    NOT_TOMATO_LEAF: ("🚫 Yuborilgan rasm pomidor bargiga o'xshamaydi. Iltimos, bitta pomidor bargini "
+                      "yorug' joyda, oddiy fonda yaqindan suratga olib qayta yuboring."),
+    UNDETERMINED: ("Agronom rasmdan kasallikni aniq aniqlay olmadi. Bargni yaqinroqdan, yorug' joyda, "
+                   "oddiy fonda qayta suratga oling."),
+    UNKNOWN_DISEASE: "Agronom javob berdi: bu bizning ro'yxatda yo'q kasallik — tavsif va tavsiya pastda.",
 }
 
 
@@ -146,6 +158,25 @@ class DiagnosisService:
             return None
         return Advice(disease_id=card.id, source=source, approved=card.approved, text=text, card=card)
 
+    @staticmethod
+    def message_for(d: Diagnosis) -> str:
+        status = DiagnosisStatus(d.status)
+        if status == DiagnosisStatus.REVIEWED:
+            return REVIEWED_MESSAGES.get(d.agronomist_label, MESSAGES[status])
+        return MESSAGES[status]
+
+    @staticmethod
+    def agronomist_for(d: Diagnosis) -> AgronomistAnswer | None:
+        if d.status != DiagnosisStatus.REVIEWED.value or not d.reviewed_at or not d.agronomist_label:
+            return None
+        new_disease = None
+        if d.proposal is not None:
+            new_disease = NewDiseaseOut(name=d.proposal.name, description=d.proposal.description,
+                                        treatment=d.proposal.treatment, disclaimer=DISCLAIMER)
+        return AgronomistAnswer(label=d.agronomist_label, label_name=label_name(d.agronomist_label),
+                                note=d.agronomist_answer, new_disease=new_disease,
+                                answered_at=as_utc(d.reviewed_at))
+
     def to_response(self, d: Diagnosis, base_url: str = "") -> DiagnosisResponse:
         """POST ham, GET ham AYNAN shu funksiya orqali javob beradi — ikkalasi bir xil ko'rinadi."""
         status = DiagnosisStatus(d.status)
@@ -154,20 +185,19 @@ class DiagnosisService:
             return DiseaseScore(disease_id=disease_id, name=disease_name(disease_id),
                                 probability=probability)
 
-        agronomist = None
-        if d.agronomist_answer and d.reviewed_at:
-            agronomist = AgronomistAnswer(answer=d.agronomist_answer, answered_at=as_utc(d.reviewed_at))
-
         return DiagnosisResponse(
             id=d.id,
             status=status,
-            message=MESSAGES[status],
+            message=self.message_for(d),
             created_at=as_utc(d.created_at),
             result_url=f"{base_url}/api/v1/diagnoses/{d.id}",
             top=[score(t["disease_id"], t["probability"]) for t in d.top],
-            per_image=[score(im.predicted_class, im.confidence) for im in d.images],
+            per_image=[PerImageScore(disease_id=im.predicted_class, name=disease_name(im.predicted_class),
+                                     probability=im.confidence, agronomist_label=im.agronomist_label,
+                                     agronomist_label_name=label_name(im.agronomist_label))
+                       for im in d.images],
             review_reasons=list(d.review_reasons),
-            agronomist=agronomist,
+            agronomist=self.agronomist_for(d),
             advice=self.advice(d),
             model=d.model_name,
             images_count=len(d.images),

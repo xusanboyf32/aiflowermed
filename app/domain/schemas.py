@@ -21,8 +21,25 @@ class DiseaseScore(BaseModel):
     probability: float = Field(ge=0, le=1, examples=[0.94])
 
 
+class PerImageScore(DiseaseScore):
+    """Har bir rasm: model nima dedi va (javob bergan bo'lsa) agronom nima dedi."""
+    agronomist_label: str | None = None
+    agronomist_label_name: str | None = None
+
+
+class NewDiseaseOut(BaseModel):
+    """Ro'yxatda yo'q kasallik — agronom yozgan ma'lumot."""
+    name: str
+    description: str
+    treatment: str
+    disclaimer: str
+
+
 class AgronomistAnswer(BaseModel):
-    answer: str
+    label: str = Field(examples=["tomato_late_blight"])     # umumiy xulosa
+    label_name: str = Field(examples=["Fitoftoroz (kech fitoftoroz)"])
+    note: str | None = None                                 # qisqa izoh (ixtiyoriy)
+    new_disease: NewDiseaseOut | None = None
     answered_at: datetime
 
 
@@ -47,7 +64,7 @@ class DiagnosisResponse(BaseModel):
     created_at: datetime
     result_url: str                      # shu havola orqali natijani keyin ham ko'rish mumkin
     top: list[DiseaseScore]
-    per_image: list[DiseaseScore]
+    per_image: list[PerImageScore]
     review_reasons: list[str]
     agronomist: AgronomistAnswer | None = None
     advice: Advice | None = None         # pending_review da bo'sh: taxminiy davolashni ko'rsatmaymiz
