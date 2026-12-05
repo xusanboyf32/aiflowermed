@@ -11,6 +11,7 @@ from fastapi import Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.repositories.diagnosis_repo import DiagnosisRepository
+from app.repositories.user_repo import UserRepository
 from app.services.diagnosis_service import DiagnosisService
 
 
@@ -27,3 +28,8 @@ async def get_session(request: Request) -> AsyncIterator[AsyncSession]:
 async def get_repo(request: Request) -> AsyncIterator[DiagnosisRepository]:
     async for session in get_session(request):
         yield DiagnosisRepository(session)
+
+
+async def get_user_repo(request: Request) -> AsyncIterator[UserRepository]:
+    async for session in get_session(request):
+        yield UserRepository(session)

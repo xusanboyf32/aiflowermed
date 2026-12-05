@@ -14,8 +14,10 @@ from fastapi import FastAPI
 from fastapi.openapi.utils import get_openapi
 
 from app.ai.vision.classifier import LeafClassifier
+from app.api.v1.auth import router as auth_router
 from app.api.v1.diagnoses import router as diagnoses_router
 from app.core.config import Settings, get_settings
+from app.db.schema_check import ensure_schema_is_current
 from app.db.session import make_engine, make_session_factory
 from app.domain.labels import SEVERITY
 from app.knowledge.cards import KnowledgeBase
@@ -70,6 +72,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
         # Baza: ulanishlar hovuzi (pool) bir marta yaratiladi, so'rovlar undan ulanish oladi
         engine = make_engine(settings.database_url)
+        if settings.check_migrations:
+            try:
+                await ensure_schema_is_current(engine)    # eski baza bilan umuman ishga tushmaymiz
+            except Exception:
+                await engine.dispose()
+                raise
         app.state.session_factory = make_session_factory(engine)
         yield
         await engine.dispose()                      # ulanishlarni toza yopish
@@ -78,6 +86,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app = FastAPI(title="aiflowermed API", version="0.1.0", lifespan=lifespan)
     app.dependency_overrides[get_settings] = lambda: settings
     app.include_router(diagnoses_router, prefix="/api/v1")
+    app.include_router(auth_router, prefix="/api/v1")
 
     def openapi():
         if app.openapi_schema is None:

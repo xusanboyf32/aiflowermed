@@ -29,6 +29,9 @@ class Settings(BaseSettings):
     db_password: str = ""
     # To'liq manzil berilsa — alohida qiymatlar o'rniga shu ishlatiladi (testlar, Docker, server)
     database_url_override: str | None = None
+    # Ishga tushishda baza migratsiyasi koddagi bilan mosligini tekshirish (fail fast).
+    # Faqat testlarda o'chiriladi — ular jadvallarni migratsiyasiz yaratadi.
+    check_migrations: bool = True
 
     # Yuklangan rasmlar saqlanadigan papka (keyinchalik S3/MinIO)
     storage_dir: str = "storage"
