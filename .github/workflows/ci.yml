@@ -16,7 +16,8 @@ concurrency:
 
 jobs:
   tests:
-    runs-on: ubuntu-latest
+
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
 
     steps:
@@ -26,7 +27,8 @@ jobs:
       - name: Python o'rnatish
         uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
+
+          python-version-file: ".python-version"
           cache: pip
           cache-dependency-path: |
             requirements-dev.txt
