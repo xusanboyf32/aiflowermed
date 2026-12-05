@@ -16,6 +16,7 @@ from fastapi.openapi.utils import get_openapi
 from app.ai.vision.classifier import LeafClassifier
 from app.api.errors import error
 from app.api.v1.auth import router as auth_router
+from app.auth.cookies import clear_refresh_cookie
 from app.auth.service import AuthError, AuthService
 from app.api.v1.diagnoses import router as diagnoses_router
 from app.core.config import Settings, get_settings
@@ -101,6 +102,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         response = error(e.status_code, e.code, e.message, script=script)
         if e.status_code == 401:
             response.headers["WWW-Authenticate"] = "Bearer"     # HTTP standarti talab qiladi
+        if e.clear_cookie:                                      # yaroqsiz refresh cookie brauzerda qolmasin
+            clear_refresh_cookie(response, settings.cookie_secure)
         return response
 
     def openapi():

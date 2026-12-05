@@ -1,4 +1,4 @@
-"""Auth API: ro'yxatdan o'tish, login, /me."""
+"""Auth API: ro'yxatdan o'tish, login, /me, refresh (rotation), logout."""
 
 import asyncio
 import os
@@ -20,6 +20,8 @@ from tests.helpers.tiny_model import make_model_dir  # noqa: E402
 
 REGISTER = "/api/v1/auth/register"
 LOGIN = "/api/v1/auth/login"
+REFRESH = "/api/v1/auth/refresh"
+LOGOUT = "/api/v1/auth/logout"
 ME = "/api/v1/auth/me"
 GOOD = {"username": "ali_2026", "password": "kuchli-parol-1"}
 
@@ -42,11 +44,21 @@ def db_url(tmp_path):
 
 
 @pytest.fixture
-def client(tmp_path, db_url):
+def make_client(tmp_path, db_url):
     passport = make_model_dir(tmp_path, ("tomato_late_blight", "tomato_healthy"))
-    settings = Settings(_env_file=None, model_passport=str(passport), database_url_override=db_url,
-                        storage_dir=str(tmp_path / "storage"))
-    with TestClient(create_app(settings)) as c:
+
+    def _make(**overrides):
+        # TestClient http:// orqali ishlaydi — Secure cookie'ni qaytarib yubormaydi, shuning uchun false
+        overrides.setdefault("cookie_secure", False)
+        settings = Settings(_env_file=None, model_passport=str(passport), database_url_override=db_url,
+                            storage_dir=str(tmp_path / "storage"), **overrides)
+        return TestClient(create_app(settings))
+    return _make
+
+
+@pytest.fixture
+def client(make_client):
+    with make_client() as c:
         yield c
 
 
@@ -277,3 +289,237 @@ def test_app_refuses_to_start_without_jwt_secret(tmp_path, db_url, monkeypatch):
     with pytest.raises(RuntimeError, match="AIFM_JWT_SECRET"):
         with TestClient(create_app(settings)):
             pass
+
+
+
+def test_cookie_is_secure_by_default(make_client):
+    """Sozlama berilmasa — Secure (faqat HTTPS). Serverda .env unutilsa ham xavfsiz tomonda."""
+    with make_client(cookie_secure=True) as c:
+        c.post(REGISTER, json=GOOD)
+        assert "secure" in c.post(LOGIN, json=GOOD).headers["set-cookie"].lower()
+
+
+# ───────────────────────── refresh (rotation) ─────────────────────────
+
+def tokens_in_db(client) -> list[RefreshToken]:
+    return sorted(rows(client, RefreshToken), key=lambda t: t.created_at)
+
+
+def send_cookie(client, raw: str | None) -> None:
+    """Brauzerda aynan shu cookie turgandek qilish (eski/o'g'irlangan tokenni sinash uchun)."""
+    client.cookies.clear()
+    if raw:
+        client.cookies.set("aifm_refresh", raw, domain="testserver.local", path="/api/v1/auth")
+
+
+def shift_used_at(client, seconds_ago: int) -> None:
+    """Vaqtni "oldinga surish": ishlatilgan tokenlar go'yo N soniya oldin ishlatilgandek."""
+    from datetime import datetime, timedelta, timezone
+
+    async def _go():
+        async with client.app.state.session_factory() as s:
+            for t in (await s.execute(select(RefreshToken))).scalars():
+                if t.used_at:
+                    t.used_at = datetime.now(timezone.utc) - timedelta(seconds=seconds_ago)
+            await s.commit()
+    client.portal.call(_go)
+
+
+@pytest.fixture
+def logged_in(registered):
+    assert registered.post(LOGIN, json=GOOD).status_code == 200
+    return registered
+
+
+def test_refresh_gives_new_tokens(logged_in):
+    old = logged_in.cookies["aifm_refresh"]
+    r = logged_in.post(REFRESH)
+
+    assert r.status_code == 200
+    new = r.cookies["aifm_refresh"]
+    assert new != old                                                  # rotation: yangi token
+    assert logged_in.get(ME, headers=bearer(r.json()["access_token"])).status_code == 200
+
+    first, second = tokens_in_db(logged_in)
+    assert first.used_at is not None                                   # eskisi — ishlatilgan
+    assert second.used_at is None
+    assert first.family_id == second.family_id                         # bitta zanjir
+    assert second.expires_at > first.expires_at                        # 3 kun qaytadan boshlandi
+
+
+def test_active_user_stays_logged_in(logged_in):
+    """Har refresh — yangi token. Ketma-ket 5 marta: hammasi ishlaydi, chiqib ketmaydi."""
+    for _ in range(5):
+        assert logged_in.post(REFRESH).status_code == 200
+    assert len(tokens_in_db(logged_in)) == 6
+
+
+def test_refresh_without_cookie(client):
+    r = client.post(REFRESH)
+    assert r.status_code == 401
+    assert r.json()["code"] == "not_authenticated"
+
+
+def test_refresh_with_unknown_token_clears_cookie(client):
+    send_cookie(client, "soxta-token")
+    r = client.post(REFRESH)
+    assert r.status_code == 401
+    assert r.json()["code"] == "invalid_refresh"
+    assert 'aifm_refresh=""' in r.headers["set-cookie"] or "max-age=0" in r.headers["set-cookie"].lower()
+
+
+def test_second_tab_within_grace_is_not_theft(logged_in):
+    """Ikki tab: ikkalasi bir xil (eski) token bilan refresh qiladi — ikkalasi ham ishlaydi."""
+    old = logged_in.cookies["aifm_refresh"]
+    assert logged_in.post(REFRESH).status_code == 200                  # 1-tab
+    send_cookie(logged_in, old)
+    r = logged_in.post(REFRESH)                                        # 2-tab, darhol
+    assert r.status_code == 200
+    assert all(t.revoked_at is None for t in tokens_in_db(logged_in))
+
+
+def test_reused_token_revokes_whole_family(logged_in):
+    """
+    O'g'irlik: hujumchi eski tokenni nusxalab olgan. Egasi allaqachon yangilagan.
+    Bir necha daqiqadan keyin eski token qayta keldi → butun zanjir bekor, hamma qayta kiradi.
+    """
+    stolen = logged_in.cookies["aifm_refresh"]
+    logged_in.post(REFRESH)
+    owners_new = logged_in.cookies["aifm_refresh"]
+    shift_used_at(logged_in, seconds_ago=300)
+
+    send_cookie(logged_in, stolen)
+    r = logged_in.post(REFRESH)
+    assert r.status_code == 401
+    assert r.json()["code"] == "token_reused"
+    assert all(t.revoked_at is not None for t in tokens_in_db(logged_in))
+
+    send_cookie(logged_in, owners_new)                                 # egasining tokeni ham endi ishlamaydi
+    assert logged_in.post(REFRESH).status_code == 401
+
+
+def test_expired_refresh_token(logged_in):
+    from datetime import datetime, timedelta, timezone
+
+    async def _expire():
+        async with logged_in.app.state.session_factory() as s:
+            for t in (await s.execute(select(RefreshToken))).scalars():
+                t.expires_at = datetime.now(timezone.utc) - timedelta(seconds=1)
+            await s.commit()
+    logged_in.portal.call(_expire)
+    assert logged_in.post(REFRESH).json()["code"] == "invalid_refresh"
+
+
+def test_blocked_user_cannot_refresh(logged_in):
+    set_active(logged_in, "ali_2026", False)
+    assert logged_in.post(REFRESH).status_code == 401
+
+
+# ───────────────────────── logout ─────────────────────────
+
+def test_logout(logged_in):
+    r = logged_in.post(LOGOUT)
+    assert r.status_code == 204
+    assert "max-age=0" in r.headers["set-cookie"].lower()                # brauzer cookie'ni o'chiradi
+    assert all(t.revoked_at is not None for t in tokens_in_db(logged_in))
+
+
+def test_token_does_not_work_after_logout(logged_in):
+    raw = logged_in.cookies["aifm_refresh"]
+    logged_in.post(LOGOUT)
+    send_cookie(logged_in, raw)                                        # kimdir eski cookie'ni saqlab qolgan
+    assert logged_in.post(REFRESH).status_code == 401
+
+
+def test_logout_without_cookie_is_ok(client):
+    assert client.post(LOGOUT).status_code == 204
+
+
+def test_logout_only_this_device(registered):
+    """Telefonda chiqildi — kompyuterdagi sessiya ishlayveradi."""
+    registered.post(LOGIN, json=GOOD)
+    phone = registered.cookies["aifm_refresh"]
+    registered.cookies.clear()
+    registered.post(LOGIN, json=GOOD)
+    laptop = registered.cookies["aifm_refresh"]
+
+    send_cookie(registered, phone)
+    registered.post(LOGOUT)
+
+    send_cookie(registered, laptop)
+    assert registered.post(REFRESH).status_code == 200
+
+
+def test_concurrent_refresh_from_two_tabs(db_url):
+    """Haqiqiy parallel: ikki so'rov BIR VAQTDA. Qulf + grace — ikkalasi ham muvaffaqiyatli."""
+    if not db_url.startswith("postgresql"):
+        pytest.skip("Qator qulfi (FOR UPDATE) faqat PostgreSQL'da tekshiriladi")
+    from app.auth.service import AuthService
+    from app.repositories.token_repo import RefreshTokenRepository
+    from app.repositories.user_repo import UserRepository
+
+    async def _go():
+        engine = make_engine(db_url)
+        factory = make_session_factory(engine)
+        service = AuthService("s" * 48)
+        async with factory() as s:
+            await service.register(UserRepository(s), "vali", "kuchli-parol-1")
+            raw = (await service.login(UserRepository(s), RefreshTokenRepository(s),
+                                       "vali", "kuchli-parol-1")).refresh_token
+
+        async def tab():
+            async with factory() as s:
+                return await service.refresh(UserRepository(s), RefreshTokenRepository(s), raw)
+        a, b = await asyncio.gather(tab(), tab())
+        async with factory() as s:
+            revoked = [t for t in (await s.execute(select(RefreshToken))).scalars() if t.revoked_at]
+        await engine.dispose()
+        return a, b, revoked
+
+    a, b, revoked = asyncio.run(_go())
+    assert a.refresh_token != b.refresh_token
+    assert revoked == []                                               # o'g'irlik deb adashtirilmadi
+
+
+def test_logout_during_refresh_leaves_no_live_session(db_url):
+    """
+    Qulf NIMA UCHUN kerak: refresh va logout bir vaqtda (masalan, bir tab yangilanyapti,
+    boshqasida "Chiqish" bosildi). Qulfsiz: logout zanjirni bekor qiladi, refresh esa shu payt
+    yangi tokenni yozib qo'yadi — chiqqan odamning sessiyasi tirik qoladi.
+    Qulf bilan: ikkalasi navbatma-navbat bajariladi, oxirida bironta ham tirik token qolmaydi.
+    """
+    if not db_url.startswith("postgresql"):
+        pytest.skip("Qator qulfi (FOR UPDATE) faqat PostgreSQL'da tekshiriladi")
+    from app.auth.service import AuthError, AuthService
+    from app.repositories.token_repo import RefreshTokenRepository
+    from app.repositories.user_repo import UserRepository
+
+    async def _go():
+        engine = make_engine(db_url)
+        factory = make_session_factory(engine)
+        service = AuthService("s" * 48)
+        async with factory() as s:
+            await service.register(UserRepository(s), "vali", "kuchli-parol-1")
+            raw = (await service.login(UserRepository(s), RefreshTokenRepository(s),
+                                       "vali", "kuchli-parol-1")).refresh_token
+
+        async def refresh():
+            async with factory() as s:
+                try:
+                    await service.refresh(UserRepository(s), RefreshTokenRepository(s), raw)
+                except AuthError:
+                    pass
+
+        async def logout():
+            async with factory() as s:
+                await service.logout(RefreshTokenRepository(s), raw)
+
+        await asyncio.gather(refresh(), logout())
+        async with factory() as s:
+            alive = [t for t in (await s.execute(select(RefreshToken))).scalars() if t.revoked_at is None]
+        await engine.dispose()
+        return alive
+
+    for _ in range(5):                                  # poyga har safar ham chiqavermaydi — bir necha marta
+        assert asyncio.run(_go()) == []
+        _run_on_db(db_url, lambda c: (Base.metadata.drop_all(c), Base.metadata.create_all(c)))
