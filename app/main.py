@@ -17,6 +17,7 @@ from app.ai.vision.classifier import LeafClassifier
 from app.api.v1.diagnoses import router as diagnoses_router
 from app.core.config import Settings, get_settings
 from app.db.session import make_engine, make_session_factory
+from app.knowledge.cards import KnowledgeBase
 from app.services.diagnosis_service import DiagnosisService
 from app.storage.local import LocalImageStorage
 
@@ -50,7 +51,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         # Har so'rovda yuklansa, har bir javob sekin bo'lardi.
         classifier = LeafClassifier(settings.model_passport, min_confidence=settings.min_confidence)
         storage = LocalImageStorage(settings.storage_dir)
-        app.state.diagnosis_service = DiagnosisService(classifier, storage)
+
+        # Kartochkalar ham bir marta o'qiladi. YAML'da xato bo'lsa — ilova ishga tushmaydi (fail fast)
+        knowledge = KnowledgeBase.load(settings.knowledge_dir, show_drafts=settings.show_draft_cards)
+        if missing := knowledge.missing(classifier.classes):
+            log.warning("kartochkasi yo'q toifalar (mijozga tavsiya chiqmaydi): %s", missing)
+        approved = sum(c.approved for c in knowledge.cards.values())
+        log.info("kartochkalar: %d ta, tasdiqlangan %d ta, qoralamalar ko'rinadimi: %s",
+                 len(knowledge.cards), approved, settings.show_draft_cards)
+        if settings.show_draft_cards:
+            log.warning("AIFM_SHOW_DRAFT_CARDS=true — tekshirilmagan kartochkalar mijozga ko'rinadi!")
+
+        app.state.diagnosis_service = DiagnosisService(classifier, storage, knowledge)
         app.state.model_name = classifier.passport.name
         log.info("model yuklandi: %s (%d toifa)", classifier.passport.name, len(classifier.classes))
 

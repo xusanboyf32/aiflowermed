@@ -85,10 +85,11 @@ async def create_diagnosis(
 async def get_diagnosis(
     diagnosis_id: uuid.UUID,
     request: Request,
+    service: DiagnosisService = Depends(get_service),
     repo: DiagnosisRepository = Depends(get_repo),
 ):
     try:
         diagnosis = await repo.get(diagnosis_id)
     except DiagnosisNotFound:
         return error(404, "not_found", "Bunday tashxis topilmadi. Havolani tekshiring.")
-    return DiagnosisService.to_response(diagnosis, base_url(request))
+    return service.to_response(diagnosis, base_url(request))

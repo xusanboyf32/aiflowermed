@@ -1,0 +1,48 @@
+id: tomato_spider_mites
+status: draft
+name_uz: "O'rgimchakkana"
+name_latin: "Tetranychus urticae"
+name_en: "Two-spotted spider mite"
+kind: "zararkunanda (kana)"
+danger: "o'rtacha–yuqori (issiq va quruq havoda)"
+summary: >-
+  Bu kasallik emas, juda mayda kana — zararkunanda. Issiq va quruq havoda tez ko'payadi.
+  Barg shirasini so'radi, barglar sarg'ayib quriydi. Kana hasharot emas, shuning uchun
+  oddiy insektitsidlar ko'pincha unga ta'sir qilmaydi.
+
+signs:
+  - "Bargda juda mayda sariq yoki oqish nuqtalar (so'rish izlari)."
+  - "Barg rangi xira, bronza tusga kiradi, keyin quriydi."
+  - "Kuchli zararlanganda barg va poyada nozik o'rgimchak to'ri."
+
+check_yourself:
+  - "Barg ostini lupa yoki telefon kamerasida kattalashtirib qarang: mayda harakatlanuvchi nuqtalar (kanalar) bormi?"
+  - "Oq qog'oz ustida bargni silkiting: qog'ozda yuruvchi mayda nuqtalar ko'rinsa — bu kana."
+
+look_alikes:
+  - name: "Virusli kasalliklar"
+    difference: "Viruslarda nuqtalar emas, ola-bula naqsh yoki buralish bo'ladi."
+  - name: "Tripslar"
+    difference: "Tripslar kumushrang dog'lar va qora nuqtalar (axlati) qoldiradi."
+
+act_now:
+  - "Kuchli zararlangan barglarni olib tashlang."
+  - "Akaritsid (kanaga qarshi preparat) bilan ishlov bering, ayniqsa barg ostiga yaxshi tegsin."
+  - "Havo namligini oshiring: kana namni yoqtirmaydi."
+  - "5–7 kundan keyin takrorlang — tuxumlardan yangi kanalar chiqadi."
+
+treatment:
+  - group: "Akaritsidlar (kanaga qarshi)"
+    active_ingredients: ["abamektin", "spiromesifen", "bifenazat", "geksitiazoks (tuxumga qarshi)"]
+    product_examples: ["Vertimek", "Oberon", "Floramayt", "Nissoran"]
+  - note: "Oddiy insektitsidlar kanaga yaxshi ta'sir qilmaydi. Ta'sir etuvchi moddani almashtirib turing."
+
+prevention:
+  - "Issiqxonada havo namligini haddan tashqari pasaytirmang."
+  - "Begona o'tlarni yo'q qiling."
+  - "Barg ostini muntazam ko'zdan kechiring — erta topilsa, kurashish oson."
+
+also_affects: ["bodring", "baqlajon", "qalampir", "ko'plab boshqa ekinlar"]
+more_photos_request: "Barg ostini iloji boricha yaqindan (makro rejimda) suratga olsangiz, kanani ko'rish mumkin."
+sources:
+  - "CABI PlantwisePlus Knowledge Bank — Tetranychus urticae"

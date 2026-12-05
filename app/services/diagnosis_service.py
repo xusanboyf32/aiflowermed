@@ -25,11 +25,14 @@ from app.ai.vision.quality import Issue, QualityReport, check_quality, load_imag
 from app.db.models import Diagnosis, DiagnosisImage, DiagnosisStatusDB
 from app.domain.diseases import disease_name
 from app.domain.schemas import (
+    Advice,
+    AdviceSource,
     AgronomistAnswer,
     DiagnosisResponse,
     DiagnosisStatus,
     DiseaseScore,
 )
+from app.knowledge.cards import KnowledgeBase, render_text
 from app.repositories.diagnosis_repo import DiagnosisRepository
 from app.storage.local import LocalImageStorage
 
@@ -69,9 +72,11 @@ class ImageQualityError(Exception):
 
 
 class DiagnosisService:
-    def __init__(self, classifier: LeafClassifier, storage: LocalImageStorage):
+    def __init__(self, classifier: LeafClassifier, storage: LocalImageStorage,
+                 knowledge: KnowledgeBase | None = None):
         self.classifier = classifier
         self.storage = storage
+        self.knowledge = knowledge or KnowledgeBase({})
 
     # ───────────── 1. CPU: sifat + model (sinxron) ─────────────
 
@@ -117,8 +122,31 @@ class DiagnosisService:
 
     # ───────────── 3. Bazadagi yozuv → API javobi ─────────────
 
-    @staticmethod
-    def to_response(d: Diagnosis, base_url: str = "") -> DiagnosisResponse:
+    def advice(self, d: Diagnosis) -> Advice | None:
+        """
+        Qaysi kartochka ko'rsatiladi:
+            diagnosed      → model topgan kasallik kartochkasi
+            reviewed       → agronom belgilagan kasallik kartochkasi + uning izohi
+            pending_review → hech narsa (model ishonchsiz — noto'g'ri davolashni tavsiya qilmaymiz)
+        """
+        status = DiagnosisStatus(d.status)
+        if status == DiagnosisStatus.DIAGNOSED:
+            card = self.knowledge.get(d.predicted_class)
+            if card is None:
+                return None
+            text = render_text(card, probability=d.confidence)
+            source = AdviceSource.MODEL
+        elif status == DiagnosisStatus.REVIEWED:
+            card = self.knowledge.get(d.agronomist_label)
+            if card is None:            # "yangi kasallik" yoki "aniqlab bo'lmaydi" — faqat agronom matni
+                return None
+            text = render_text(card, by_agronomist=True, agronomist_note=d.agronomist_answer)
+            source = AdviceSource.AGRONOMIST
+        else:
+            return None
+        return Advice(disease_id=card.id, source=source, approved=card.approved, text=text, card=card)
+
+    def to_response(self, d: Diagnosis, base_url: str = "") -> DiagnosisResponse:
         """POST ham, GET ham AYNAN shu funksiya orqali javob beradi — ikkalasi bir xil ko'rinadi."""
         status = DiagnosisStatus(d.status)
 
@@ -140,6 +168,7 @@ class DiagnosisService:
             per_image=[score(im.predicted_class, im.confidence) for im in d.images],
             review_reasons=list(d.review_reasons),
             agronomist=agronomist,
+            advice=self.advice(d),
             model=d.model_name,
             images_count=len(d.images),
         )

@@ -1,0 +1,48 @@
+id: tomato_bacterial_spot
+status: draft
+name_uz: "Bakterial dog'lanish"
+name_latin: "Xanthomonas spp."
+name_en: "Bacterial spot"
+kind: "bakteriya"
+danger: "yuqori"
+summary: >-
+  Bakteriya keltirib chiqaradigan kasallik. Issiq va yomg'irli havoda tez tarqaladi.
+  Zamburug' emasligi uchun oddiy fungitsidlar unga deyarli ta'sir qilmaydi — davolashdan
+  ko'ra tarqalishini to'xtatish muhim.
+
+signs:
+  - "Barglarda mayda (2–3 mm), to'q jigarrang-qora, yog'li ko'rinishdagi dog'lar."
+  - "Dog' atrofida ba'zan sariq hoshiya bo'ladi."
+  - "Dog'lar qo'shilib, barg chetlari quriydi va yirtiladi."
+
+check_yourself:
+  - "Mevaga qarang: mevada mayda, bo'rtib chiqqan, qo'tirsimon dog'lar bo'lsa — bakterial dog'lanish ehtimoli katta."
+  - "Dog'lar ichida halqa yoki oq g'ubor yo'qligini tekshiring."
+
+look_alikes:
+  - name: "Septorioz"
+    difference: "Septoriozda dog' o'rtasi kulrang va ichida mayda qora nuqtalar bor."
+  - name: "Fitoftoroz"
+    difference: "Fitoftorozda dog'lar ancha katta va nam havoda orqasida oq g'ubor bo'ladi."
+
+act_now:
+  - "Kasal barglarni olib tashlang. Ishdan keyin qo'l va asboblarni yuving."
+  - "Barglar ho'l bo'lganda o'simliklar orasida yurmang va ishlamang — bakteriya suv tomchilari bilan tarqaladi."
+  - "Mis saqlovchi preparat bilan ishlov bering — u davolamaydi, lekin tarqalishini sekinlashtiradi."
+  - "Yomg'irlatib sug'orishni to'xtating, faqat ildiz ostiga suv bering."
+
+treatment:
+  - group: "Mis saqlovchi preparatlar (bakteriyaga qarshi)"
+    active_ingredients: ["mis gidroksidi", "mis xlorokisi", "Bordo suyuqligi", "mis + mankotseb aralashmasi"]
+    product_examples: ["Kocide", "Xom", "Bordo suyuqligi"]
+  - note: "Kasallik boshida va yomg'irdan keyin ishlov bering. Mis preparatlarini me'yoridan ko'p ishlatmang — o'simlikni kuydirishi mumkin."
+
+prevention:
+  - "Sog'lom, ishonchli urug' va ko'chat ishlating."
+  - "Almashlab ekish (2–3 yil)."
+  - "O'simlik qoldiqlarini yo'q qiling."
+
+also_affects: ["bulg'or qalampiri"]
+more_photos_request: "Meva va bargni yaqindan suratga olsangiz, zamburug' kasalliklaridan aniqroq ajratamiz."
+sources:
+  - "CABI PlantwisePlus Knowledge Bank — Xanthomonas vesicatoria"

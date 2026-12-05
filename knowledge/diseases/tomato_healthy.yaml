@@ -1,0 +1,37 @@
+id: tomato_healthy
+status: draft
+name_uz: "Sog'lom barg"
+name_latin: ""
+name_en: "Healthy"
+kind: "sog'lom"
+danger: "yo'q"
+summary: >-
+  Rasmdagi bargda kasallik belgilari ko'rinmadi. Lekin bu bitta barg — butun o'simlik
+  va boshqa barglarni ham ko'zdan kechirib turing.
+
+signs:
+  - "Barg rangi bir tekis yashil."
+  - "Dog'lar, sarg'ayish, buralish yoki g'ubor ko'rinmadi."
+
+check_yourself:
+  - "Pastki, eski barglarni ham tekshiring — ko'p kasalliklar aynan ulardan boshlanadi."
+  - "Barg ostiga qarang: zararkunandalar (oqqanot, kana, shira) ko'pincha shu yerda yashiringan."
+  - "Mevalar va poyani ham ko'zdan kechiring."
+
+look_alikes: []
+
+act_now:
+  - "Hech qanday ishlov berish shart emas."
+  - "Haftada bir marta o'simliklarni ko'zdan kechirib turing."
+
+treatment: []
+
+prevention:
+  - "Faqat ildiz ostiga, ertalab sug'oring."
+  - "O'simliklar orasini shamollatib turing."
+  - "Nam va salqin havo boshlanganda fitoftorozdan himoya preparati bilan ishlov berishni o'ylab ko'ring."
+  - "Almashlab ekishga rioya qiling."
+
+also_affects: []
+more_photos_request: "Biror o'simlikda shubhali belgi ko'rsangiz, o'sha bargni suratga olib yuboring."
+sources: []

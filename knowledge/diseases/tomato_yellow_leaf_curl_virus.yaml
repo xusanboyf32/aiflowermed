@@ -1,0 +1,49 @@
+id: tomato_yellow_leaf_curl_virus
+status: draft
+name_uz: "Sariq barg burishish virusi"
+name_latin: "Tomato yellow leaf curl virus (TYLCV)"
+name_en: "Tomato yellow leaf curl virus"
+kind: "virus (oqqanot tarqatadi)"
+danger: "juda yuqori"
+summary: >-
+  Virusli kasallik, uni tamaki oqqanoti (Bemisia tabaci) tarqatadi. O'simlikni
+  DAVOLAB BO'LMAYDI. Erta zararlangan o'simlik deyarli hosil bermaydi. Asosiy kurash —
+  oqqanotga qarshi va kasal o'simliklarni yo'q qilish.
+
+signs:
+  - "Yosh barglar tepaga (qoshiqsimon) buraladi va kichrayadi."
+  - "Barg chetlari sarg'ayadi."
+  - "O'simlik bo'yi past, butasimon bo'lib qoladi, gullar to'kiladi."
+
+check_yourself:
+  - "Barg ostini qarang: mayda oq hasharotlar (oqqanot) bormi? Bargni silkitsangiz, ular uchib ketadi."
+  - "Yuqoridagi yosh barglarga e'tibor bering — belgilar avval ularda ko'rinadi."
+
+look_alikes:
+  - name: "Mozaika virusi"
+    difference: "Mozaikada barglarda ola-bula naqsh bo'ladi, tepaga buralish kam uchraydi."
+  - name: "Issiqlik yoki suv yetishmasligi"
+    difference: "Issiqda barglar ham buralishi mumkin, lekin salqin paytda tiklanadi va sarg'ayish bo'lmaydi."
+
+act_now:
+  - "Kasal o'simliklarni sug'urib, yopiq qopga solib yo'q qiling — ular boshqalarga virus manbai."
+  - "Oqqanotga qarshi ishlov bering (pastdagi ro'yxat)."
+  - "Sariq yelimli tutqichlar osing — oqqanot sonini kamaytiradi va kuzatishga yordam beradi."
+  - "Issiqxona eshik va derazalariga mayda to'r torting."
+
+treatment:
+  - group: "Oqqanotga qarshi insektitsidlar (virusga emas!)"
+    active_ingredients: ["imidakloprid", "atsetamiprid", "spirotetramat", "piriproksifen"]
+    product_examples: ["Konfidor", "Mospilan", "Movento"]
+  - note: "Virusning o'ziga qarshi dori yo'q. Insektitsidlarni almashtirib turing — oqqanot tez chidamli bo'lib qoladi."
+
+prevention:
+  - "Virusga chidamli navlar (urug' paketida TYLCV yoki Ty belgisi)."
+  - "Ko'chatlarni oqqanotdan himoyalangan joyda yetishtiring."
+  - "Begona o'tlarni yo'q qiling — oqqanot ularda yashaydi."
+  - "Mavsumlar orasida pomidorsiz tanaffus qiling."
+
+also_affects: ["qalampir", "loviya"]
+more_photos_request: "Butun o'simlikni va barg ostini suratga olsangiz (oqqanot ko'rinsin), aniqroq ayta olamiz."
+sources:
+  - "CABI PlantwisePlus Knowledge Bank — Tomato yellow leaf curl virus"

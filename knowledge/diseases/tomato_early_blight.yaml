@@ -1,0 +1,53 @@
+id: tomato_early_blight
+status: draft
+name_uz: "Alternarioz (erta fitoftoroz)"
+name_latin: "Alternaria solani"
+name_en: "Early blight"
+kind: "zamburug'"
+danger: "o'rtacha–yuqori"
+summary: >-
+  Keng tarqalgan zamburug' kasalligi. Odatda pastki, qari barglardan boshlanib yuqoriga
+  ko'tariladi. Fitoftorozga qaraganda sekinroq rivojlanadi, lekin e'tiborsiz qolsa
+  barglar to'kilib, hosil kamayadi.
+
+signs:
+  - "Dog'lar jigarrang, yumaloq, 1–2 sm gacha."
+  - "Dog' ichida nishonga o'xshash konsentrik (ichma-ich) halqalar bor."
+  - "Dog' atrofida sariq hoshiya bo'ladi."
+  - "Avval pastki, eski barglar zararlanadi."
+
+check_yourself:
+  - "Dog'larni yaqindan ko'ring: ichma-ich halqalar bo'lsa — bu alternariozning asosiy belgisi."
+  - "Bargning orqa tomonida oq g'ubor bormi? Bo'lmasa — fitoftoroz emas, alternarioz ehtimoli katta."
+  - "Poya pastini tekshiring: poyada ham halqali qoramtir dog'lar bo'lishi mumkin."
+
+look_alikes:
+  - name: "Fitoftoroz"
+    difference: "Fitoftorozda dog'lar kattaroq, shakli notekis, ho'l ko'rinishda, nam havoda orqasida oq g'ubor bo'ladi va juda tez tarqaladi."
+  - name: "Nishonsimon dog'lanish"
+    difference: "Ikkalasida ham halqalar bor. Nishonsimon dog'lanishda dog' markazi ko'pincha och, yorilib tushadi; aniq ajratish uchun agronom ko'rigi foydali."
+  - name: "Septorioz"
+    difference: "Septoriozda dog'lar ancha mayda (2–5 mm), ko'p sonli, o'rtasi kulrang, halqalar yo'q."
+
+act_now:
+  - "Dog'li pastki barglarni uzib oling va yo'q qiling."
+  - "Fungitsid bilan ishlov bering (pastdagi ro'yxatga qarang)."
+  - "Faqat ildiz ostiga sug'oring, barglarni ho'llamang."
+  - "Tuproqqa tegib turgan barglarni olib tashlang — kasallik tuproqdan yuqadi."
+  - "O'simlikni o'g'it bilan muvozanatli oziqlantiring: azot yetishmaganda kasallik kuchayadi."
+
+treatment:
+  - group: "Fungitsidlar"
+    active_ingredients: ["difenokonazol", "azoksistrobin", "xlorotalonil", "mankotseb", "mis saqlovchi preparatlar"]
+    product_examples: ["Skor", "Kvadris", "Bravo"]
+  - note: "7–14 kunda takrorlang va ta'sir etuvchi moddasi har xil preparatlarni almashtiring."
+
+prevention:
+  - "Almashlab ekish: pomidor, kartoshka va baqlajonni bir joyga 2–3 yil ketma-ket ekmang."
+  - "Kuzda o'simlik qoldiqlarini yig'ib yo'q qiling."
+  - "Tuproqni mulchalang (somon, plyonka) — yomg'irda tuproq barglarga sachramasin."
+
+also_affects: ["kartoshka", "baqlajon"]
+more_photos_request: "Dog'larni yaqindan (halqalar ko'rinadigan qilib) va bargning orqa tomonini suratga olsangiz, aniqroq javob beramiz."
+sources:
+  - "CABI PlantwisePlus Knowledge Bank — Alternaria solani"
