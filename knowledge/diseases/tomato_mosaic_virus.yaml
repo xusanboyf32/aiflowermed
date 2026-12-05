@@ -36,7 +36,7 @@ treatment:
   - note: "Virusga qarshi preparat yo'q. Kimyoviy dori sotib olishga pul sarflamang — profilaktika va kasal o'simlikni yo'q qilish yagona yo'l."
 
 prevention:
-  - "Virusga chidamli navlarni tanlang (urug' paketida ToMV yoki Tm belgisi)."
+  - "Virusga chidamli navlarni tanlang (urug' paketida `ToMV` yoki `Tm` belgisi)."
   - "Ishonchli, ishlov berilgan urug' ishlating."
   - "Asboblarni muntazam dezinfeksiya qiling."
   - "Kasal o'simlik qoldiqlarini tuproqda qoldirmang."

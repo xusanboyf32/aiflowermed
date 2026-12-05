@@ -20,6 +20,7 @@ from app.db.base import Base  # noqa: E402
 from app.db.session import make_engine  # noqa: E402
 from app.domain.review import NewDiseaseInput, ReviewInput  # noqa: E402
 from app.repositories.diagnosis_repo import DiagnosisRepository  # noqa: E402
+from app.i18n.translit import to_cyrillic  # noqa: E402
 from app.main import create_app  # noqa: E402
 from tests.helpers.images import leaf_image, to_bytes  # noqa: E402
 from tests.helpers.tiny_model import make_model_dir  # noqa: E402
@@ -328,3 +329,78 @@ def test_undetermined_label_shows_only_agronomist_answer(make_client):
     assert result["advice"] is None
     assert "qayta suratga oling" in result["message"]
     assert result["agronomist"]["note"] == "Rasm juda uzoqdan olingan."
+
+
+# ───────────────────────── lotin / kirill ─────────────────────────
+
+CYRL = {"script": "cyrl"}
+
+
+def test_latin_is_default(make_client):
+    with make_client(show_draft_cards=True) as c:
+        body = c.post(URL, files=[jpg()]).json()
+        again = c.get(f"{URL}/{body['id']}", params={"script": "latn"}).json()
+    assert body["message"] == "Tahlil tayyor."
+    assert again == body                                      # ?script=latn — sukut bilan bir xil
+
+
+def test_cyrillic_result(make_client):
+    with make_client(show_draft_cards=True) as c:
+        created = c.post(URL, files=[jpg()]).json()
+        lat = c.get(f"{URL}/{created['id']}").json()
+        cyr = c.get(f"{URL}/{created['id']}", params=CYRL).json()
+
+    assert cyr["message"] == "Таҳлил тайёр."
+    assert cyr["top"][0]["name"] == to_cyrillic(lat["top"][0]["name"])
+    # Raqamlar, id'lar, ehtimollar — o'zgarmaydi
+    assert cyr["id"] == lat["id"] and cyr["top"][0]["disease_id"] == lat["top"][0]["disease_id"]
+    assert cyr["top"][0]["probability"] == lat["top"][0]["probability"]
+
+    card_l, card_c = lat["advice"]["card"], cyr["advice"]["card"]
+    assert card_c["summary"] == to_cyrillic(card_l["summary"])
+    assert card_c["name_latin"] == card_l["name_latin"]       # ilmiy nom — lotinda
+    assert [t["product_examples"] for t in card_c["treatment"]] == \
+        [t["product_examples"] for t in card_l["treatment"]]  # dori nomlari — lotinda
+    assert [t["active_ingredients"] for t in card_c["treatment"]] == \
+        [t["active_ingredients"] for t in card_l["treatment"]]
+    if card_l["name_latin"]:                                  # sog'lom bargda ilmiy nom yo'q
+        assert f"Илмий номи: {card_l['name_latin']}" in cyr["advice"]["text"]
+    for t in card_l["treatment"]:                             # matn ichida ham lotinda qoladi
+        for product in t["product_examples"]:
+            assert product in cyr["advice"]["text"]
+
+
+def test_post_can_answer_in_cyrillic(make_client):
+    with make_client(show_draft_cards=True) as c:
+        body = c.post(URL, files=[jpg()], params=CYRL).json()
+    assert body["message"] == "Таҳлил тайёр."
+
+
+def test_agronomist_answer_in_cyrillic(make_client):
+    with make_client(min_confidence=0.9999, show_draft_cards=True) as c:
+        created = c.post(URL, files=[jpg()]).json()
+        review(c, created["id"], "unknown_disease", note="Barg orqasida oq g'ubor bor.",
+               new_disease=NewDiseaseInput("Pomidor kuyasi", "Barg ichida oqish yo'llar paydo bo'ladi.",
+                                           "Feromon tutqichlar osing."))
+        result = c.get(f"{URL}/{created['id']}", params=CYRL).json()
+
+    agro = result["agronomist"]
+    assert agro["label"] == "unknown_disease"                 # id — o'zgarmaydi
+    assert agro["note"] == "Барг орқасида оқ ғубор бор."
+    assert agro["new_disease"]["name"] == "Помидор куяси"
+    assert result["per_image"][0]["agronomist_label_name"] == "🆕 Янги касаллик"
+
+
+def test_errors_in_cyrillic(client):
+    blurry = leaf_image().filter(ImageFilter.GaussianBlur(6))
+    body = client.post(URL, files=[jpg(blurry, "xira.jpg")], params=CYRL).json()
+    assert body["code"] == "image_quality"                    # kod — o'zgarmaydi
+    assert body["message"].startswith("Расм сифати")
+    assert body["images"][0]["filename"] == "xira.jpg"
+    assert not any(ch.isascii() and ch.isalpha() for ch in body["images"][0]["issues"][0]["message"])
+
+    assert client.get(f"{URL}/{uuid.uuid4()}", params=CYRL).json()["message"].startswith("Бундай")
+
+
+def test_unknown_script_is_rejected(client):
+    assert client.get(f"{URL}/{uuid.uuid4()}", params={"script": "arab"}).status_code == 422
