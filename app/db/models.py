@@ -53,6 +53,10 @@ class Diagnosis(Base):
     agronomist_label: Mapped[str | None] = mapped_column(String(100))  # o'qitish uchun toifa
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
+    # Agronomga Telegram orqali yuborilgan vaqt. NULL = hali yuborilmagan.
+    # Bot shu ustun bo'yicha "kimga hali xabar bormagan"ini topadi (outbox pattern).
+    notified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
     images: Mapped[list[DiagnosisImage]] = relationship(
         back_populates="diagnosis", cascade="all, delete-orphan", order_by="DiagnosisImage.position",
         lazy="selectin",

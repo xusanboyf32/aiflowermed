@@ -33,6 +33,15 @@ class Settings(BaseSettings):
     # Yuklangan rasmlar saqlanadigan papka (keyinchalik S3/MinIO)
     storage_dir: str = "storage"
 
+    # Telegram bot (agronom). Qiymatlar .env da — token hech qachon kodga yozilmaydi.
+    telegram_bot_token: str = ""
+    agronomist_chat_ids: str = ""         # vergul bilan: "123456789,987654321"
+    notify_interval_seconds: int = 10     # bot har necha soniyada yangi so'rovlarni tekshiradi
+
+    @property
+    def agronomist_ids(self) -> set[int]:
+        return {int(x) for x in self.agronomist_chat_ids.replace(" ", "").split(",") if x}
+
     @property
     def database_url(self) -> str:
         """

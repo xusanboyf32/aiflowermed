@@ -10,7 +10,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import Diagnosis, DiagnosisImage, DiagnosisStatusDB
@@ -49,6 +49,29 @@ class DiagnosisRepository:
             .limit(limit)
         )
         return list(result.scalars())
+
+    async def list_unnotified(self, limit: int = 20) -> list[Diagnosis]:
+        """Agronom kutayotgan, lekin unga hali Telegram xabari bormaganlar."""
+        result = await self.session.execute(
+            select(Diagnosis)
+            .where(Diagnosis.status == DiagnosisStatusDB.PENDING_REVIEW.value,
+                   Diagnosis.notified_at.is_(None))
+            .order_by(Diagnosis.created_at)
+            .limit(limit)
+        )
+        return list(result.scalars())
+
+    async def mark_notified(self, diagnosis_id: uuid.UUID) -> None:
+        diagnosis = await self.get(diagnosis_id)
+        diagnosis.notified_at = datetime.now(timezone.utc)
+        await self.session.commit()
+
+    async def count_pending(self) -> int:
+        result = await self.session.execute(
+            select(func.count()).select_from(Diagnosis)
+            .where(Diagnosis.status == DiagnosisStatusDB.PENDING_REVIEW.value)
+        )
+        return int(result.scalar_one())
 
     async def save_review(self, diagnosis_id: uuid.UUID, answer: str, label: str) -> Diagnosis:
         diagnosis = await self.get(diagnosis_id)

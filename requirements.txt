@@ -10,3 +10,4 @@ pydantic-settings>=2.6
 sqlalchemy[asyncio]>=2.0
 asyncpg>=0.30
 alembic>=1.14
+aiogram>=3.15,<3.33     # 3.33+ Python 3.11.8 da ishlamaydi (typing xatosi, "unhashable type: FailFast")
