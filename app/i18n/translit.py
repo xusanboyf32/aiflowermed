@@ -106,3 +106,21 @@ def _case(src: str, cyr: str) -> str:
     if len(letters) > 1 and all(c.isupper() for c in letters):
         return cyr.upper()
     return cyr[:1].upper() + cyr[1:] if letters and letters[0].isupper() else cyr
+
+
+# ───────────────────────── kirill → lotin (qidiruv uchun) ─────────────────────────
+
+_CYR_TO_LAT = {
+    "а": "a", "б": "b", "в": "v", "г": "g", "д": "d", "е": "e", "ё": "yo", "ж": "j", "з": "z", "и": "i",
+    "й": "y", "к": "k", "л": "l", "м": "m", "н": "n", "о": "o", "п": "p", "р": "r", "с": "s", "т": "t",
+    "у": "u", "ф": "f", "х": "x", "ц": "ts", "ч": "ch", "ш": "sh", "щ": "sh", "ъ": "'", "ы": "i", "ь": "",
+    "э": "e", "ю": "yu", "я": "ya", "ў": "o'", "қ": "q", "ғ": "g'", "ҳ": "h",
+}
+
+
+def to_latin(text: str) -> str:
+    """
+    Kirill → lotin, KICHIK harflarda. Faqat qidiruv uchun (ko'rsatish uchun emas):
+    foydalanuvchi "фитофтороз" deb yozsa ham "fitoftoroz" kartochkasi topilsin.
+    """
+    return "".join(_CYR_TO_LAT.get(ch, ch) for ch in text.lower())

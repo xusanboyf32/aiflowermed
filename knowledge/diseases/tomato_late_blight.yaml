@@ -2,7 +2,7 @@
 # status: draft  → agronom hali tekshirmagan (mijozga ko'rsatilmaydi)
 # status: approved → agronom tasdiqlagan
 id: tomato_late_blight
-status: draft
+status: approved
 name_uz: "Fitoftoroz (kech fitoftoroz)"
 name_latin: "Phytophthora infestans"
 name_en: "Late blight"
