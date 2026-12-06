@@ -29,6 +29,7 @@ from app.db.session import make_engine, make_session_factory
 from app.domain.labels import SEVERITY
 from app.i18n.localize import Script
 from app.knowledge.cards import KnowledgeBase
+from app.llm.factory import build_llm
 from app.services.diagnosis_service import DiagnosisService
 from app.storage.local import LocalImageStorage
 
@@ -98,7 +99,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 await engine.dispose()
                 raise
         app.state.session_factory = make_session_factory(engine)
+        # LLM (chat uchun). Kalit bo'lmasa ham ilova ishga tushadi — tashxis LLM'siz ishlaydi
+        app.state.llm = build_llm(settings)
+        log.info("LLM: %s", " → ".join(app.state.llm.names) or "yo'q")
         yield
+        await app.state.llm.aclose()                # HTTP ulanishlarni yopish
         await engine.dispose()                      # ulanishlarni toza yopish
         log.info("ilova to'xtadi")
 
