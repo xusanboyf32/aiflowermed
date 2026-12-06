@@ -8,15 +8,23 @@ GET  /api/v1/auth/me       — joriy foydalanuvchi (Authorization: Bearer <acces
 Xatolar (AuthError) main.py dagi umumiy handler orqali {code, message} ko'rinishida qaytadi.
 """
 
-from fastapi import APIRouter, Cookie, Depends, Response
+from fastapi import APIRouter, Cookie, Depends, Request, Response
 
-from app.api.deps import get_auth_service, get_current_user, get_token_repo, get_user_repo
+from app.api.deps import (
+    client_ip,
+    get_auth_service,
+    get_current_user,
+    get_throttle_repo,
+    get_token_repo,
+    get_user_repo,
+)
 from app.auth.cookies import REFRESH_COOKIE, clear_refresh_cookie, set_refresh_cookie
 from app.auth.schemas import LoginRequest, RegisterRequest, TokenResponse, UserOut
 from app.auth.service import AuthService, LoginResult
 from app.core.config import Settings, get_settings
 from app.db.models import User
 from app.domain.schemas import ErrorResponse
+from app.repositories.throttle_repo import ThrottleRepository
 from app.repositories.token_repo import RefreshTokenRepository
 from app.repositories.user_repo import UserRepository
 
@@ -32,22 +40,28 @@ def _token_response(result: LoginResult, response: Response, settings: Settings)
 
 
 @router.post("/register", response_model=UserOut, status_code=201,
-             responses={409: {"model": ErrorResponse}, 422: {"model": ErrorResponse}},
+             responses={409: {"model": ErrorResponse}, 422: {"model": ErrorResponse},
+                        429: {"model": ErrorResponse}},
              summary="Ro'yxatdan o'tish")
-async def register(body: RegisterRequest, repo: UserRepository = Depends(get_user_repo),
+async def register(body: RegisterRequest, request: Request,
+                   repo: UserRepository = Depends(get_user_repo),
+                   throttle: ThrottleRepository = Depends(get_throttle_repo),
                    service: AuthService = Depends(get_auth_service)):
-    return UserOut.model_validate(await service.register(repo, body.username, body.password))
+    user = await service.register(repo, body.username, body.password, throttle, client_ip(request))
+    return UserOut.model_validate(user)
 
 
 @router.post("/login", response_model=TokenResponse,
-             responses={401: {"model": ErrorResponse}, 403: {"model": ErrorResponse}},
+             responses={401: {"model": ErrorResponse}, 403: {"model": ErrorResponse},
+                        429: {"model": ErrorResponse}},
              summary="Kirish")
-async def login(body: LoginRequest, response: Response,
+async def login(body: LoginRequest, request: Request, response: Response,
                 users: UserRepository = Depends(get_user_repo),
                 tokens: RefreshTokenRepository = Depends(get_token_repo),
+                throttle: ThrottleRepository = Depends(get_throttle_repo),
                 service: AuthService = Depends(get_auth_service),
                 settings: Settings = Depends(get_settings)):
-    result = await service.login(users, tokens, body.username, body.password)
+    result = await service.login(users, tokens, body.username, body.password, throttle, client_ip(request))
     return _token_response(result, response, settings)
 
 

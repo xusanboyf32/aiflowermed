@@ -47,6 +47,12 @@ class Settings(BaseSettings):
     jwt_secret: str = ""
     access_token_minutes: int = 15
     refresh_token_days: int = 3
+    # Urinishlarni cheklash (app/auth/throttle.py da batafsil)
+    login_max_failures: int = 10          # username + IP: shuncha xato → qulf
+    login_lock_hours: int = 24            # qulf muddati (oyna ham shuncha)
+    login_ip_max_failures: int = 100      # bitta IP'dan umuman (CGNAT — shuning uchun yumshoq)
+    login_ip_lock_minutes: int = 60
+    register_ip_max_per_hour: int = 10    # bitta IP'dan soatiga yangi hisoblar
     # Refresh cookie faqat HTTPS orqali yuborilsin. Lokal http://127.0.0.1 da sinash uchun — false.
     cookie_secure: bool = True
 

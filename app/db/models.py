@@ -6,6 +6,7 @@ diagnosis_images   — tashxisdagi har bir rasm (faylning o'zi diskda/S3'da, bu 
 disease_proposals  — agronom "🆕 Yangi kasallik" deb yozgan ma'lumot (keyin kartochkaga aylanadi)
 users              — sayt foydalanuvchilari (tashxis uchun shart emas, chat uchun kerak)
 refresh_tokens     — "eslab qolish" tokenlari: qaysi qurilmada kim kirgan, qachongacha
+login_throttle     — urinishlar hisobi va qulflar (parolni terib topishga qarshi)
 
 Tashxisning hayot yo'li (status):
     diagnosed       — model ishonchli javob berdi, tamom
@@ -153,3 +154,21 @@ class RefreshToken(Base):
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))     # yangisiga almashtirilgan
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # logout yoki o'g'irlik
+
+
+class LoginThrottle(Base):
+    """
+    Urinishlar hisobi. Bitta qator = bitta "kalit", masalan:
+        login:rustam|ip:213.230.86.251   — shu IP'dan shu hisobga xato urinishlar
+        login_ip:213.230.86.251          — shu IP'dan umuman xato urinishlar
+        register_ip:213.230.86.251       — shu IP'dan ochilgan hisoblar
+
+    Nega bazada (xotirada emas): serverda bir nechta jarayon (worker) ishlaydi —
+    xotiradagi hisob har birida alohida bo'lardi va cheklovni aylanib o'tish oson bo'lardi.
+    """
+    __tablename__ = "login_throttle"
+
+    key: Mapped[str] = mapped_column(String(200), primary_key=True)
+    count: Mapped[int] = mapped_column(Integer, default=0)
+    window_started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
