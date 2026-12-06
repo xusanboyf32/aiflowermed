@@ -56,6 +56,18 @@ class Settings(BaseSettings):
     # Refresh cookie faqat HTTPS orqali yuborilsin. Lokal http://127.0.0.1 da sinash uchun — false.
     cookie_secure: bool = True
 
+    # LLM (chat). Kalitlar .env da. Asosiy provayder ishlamasa — zaxiraga o'tiladi.
+    llm_provider: str = "groq"                # groq | gemini | fake (sinov, internetsiz)
+    llm_fallback: str = ""                    # zaxira provayder (vergul bilan); hozircha yo'q
+    gemini_api_key: str = ""
+    gemini_model: str = "gemini-3.8-flash"
+    gemini_thinking_level: str = "low"        # minimal | low | medium | high; "" — model sukuti
+    groq_api_key: str = ""
+    groq_model: str = "openai/gpt-oss-120b"
+    groq_reasoning_effort: str = "low"        # low | medium | high; "" — yubormaslik
+    llm_timeout_seconds: float = 45.0         # ikki bo'lak orasida eng uzoq kutish (o'ylash ham shu ichida)
+    llm_max_output_tokens: int = 1024
+
     # Telegram bot (agronom). Qiymatlar .env da — token hech qachon kodga yozilmaydi.
     telegram_bot_token: str = ""
     agronomist_chat_ids: str = ""         # vergul bilan: "123456789,987654321"
