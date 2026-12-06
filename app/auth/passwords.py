@@ -14,9 +14,6 @@ sozlamalar kuchaytirilsa, needs_rehash() eski hash'larni topadi — login paytid
 
 from __future__ import annotations
 
-from functools import lru_cache
-from pathlib import Path
-
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatchError
 
@@ -25,8 +22,6 @@ MIN_LENGTH = 8
 MAX_LENGTH = 128
 
 _hasher = PasswordHasher()       # argon2id, RFC 9106 tavsiyasi: t=3, m=64 MB, p=4
-
-COMMON_PASSWORDS_FILE = Path(__file__).parent / "data" / "common_passwords.txt"
 
 # Foydalanuvchi topilmasa ham parol "tekshiriladi" — shu hash bilan (pastga qarang)
 _DUMMY_HASH = _hasher.hash("dummy-password-for-timing")
@@ -63,25 +58,16 @@ def needs_rehash(password_hash: str) -> bool:
         return True
 
 
-@lru_cache(maxsize=1)
-def common_passwords() -> frozenset[str]:
-    """~38 ming keng tarqalgan parol. Birinchi chaqiruvda bir marta o'qiladi (~20 ms), keyin xotirada."""
-    lines = COMMON_PASSWORDS_FILE.read_text(encoding="utf-8").splitlines()
-    return frozenset(line.strip().lower() for line in lines if line.strip() and not line.startswith("#"))
-
-
-def password_problem(password: str, username: str | None = None) -> str | None:
-    """Parol qoidaga mos bo'lsa None, aks holda foydalanuvchiga ko'rsatiladigan sabab."""
+def password_problem(password: str) -> str | None:
+    """
+    Qoidalar (kelishuv bo'yicha — minimal): kamida 8 belgi va hammasi BIR XIL belgi emas
+    ("aaaaaaaa", "11111111" kabi). Yuqori chegara (128) — 1 MB "parol" bilan serverni
+    hash hisoblashga band qilib qo'yishning oldini olish uchun.
+    """
     if len(password) < MIN_LENGTH:
         return f"Parol kamida {MIN_LENGTH} belgidan iborat bo'lsin."
     if len(password) > MAX_LENGTH:
         return f"Parol {MAX_LENGTH} belgidan oshmasin."
-    if password.strip() != password:
-        return "Parol boshida yoki oxirida bo'sh joy bo'lmasin."
-    if username and username.lower() in password.lower():
-        return "Parol ichida username bo'lmasin."
-    if password.isdigit():
-        return "Parol faqat raqamlardan iborat bo'lmasin."
-    if password.lower() in common_passwords():
-        return "Bu parol juda oddiy va keng tarqalgan — buzg'unchilar uni birinchi sinab ko'radi. Boshqasini tanlang."
+    if len(set(password)) == 1:
+        return "Parol bir xil belgidan iborat bo'lmasin."
     return None

@@ -213,8 +213,9 @@ class Conversation(Base):
     """Suhbat. O'chirilsa — bazadan BUTUNLAY o'chadi (xabarlari bilan birga, ON DELETE CASCADE)."""
     __tablename__ = "conversations"
     __table_args__ = (
-        # "Mening suhbatlarim" ro'yxati: shu foydalanuvchiniki, oxirgi yozilgani birinchi
-        Index("ix_conversations_user_updated", "user_id", "updated_at"),
+        # "Mening suhbatlarim" ro'yxati: shu foydalanuvchiniki, oxirgi yozilgani birinchi.
+        # id ham indeksda — ORDER BY updated_at, id ni indeksning o'zi beradi (alohida Sort yo'q)
+        Index("ix_conversations_user_updated", "user_id", "updated_at", "id"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
@@ -233,8 +234,8 @@ class Message(Base):
     """
     __tablename__ = "messages"
     __table_args__ = (
-        # Tarix aynan shu tartibda o'qiladi: suhbat bo'yicha, vaqt bo'yicha
-        Index("ix_messages_conversation_created", "conversation_id", "created_at"),
+        # Tarix aynan shu tartibda o'qiladi: suhbat bo'yicha, vaqt bo'yicha (+ id — sahifalash uchun)
+        Index("ix_messages_conversation_created", "conversation_id", "created_at", "id"),
         # Baza darajasida qo'riqchi: kodda xato bo'lsa ham noto'g'ri qiymat yozilmaydi
         CheckConstraint(f"role IN ({_values(MessageRole)})", name="ck_messages_role"),
         CheckConstraint(f"status IN ({_values(MessageStatus)})", name="ck_messages_status"),
