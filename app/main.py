@@ -101,6 +101,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.session_factory = make_session_factory(engine)
         # LLM (chat uchun). Kalit bo'lmasa ham ilova ishga tushadi — tashxis LLM'siz ishlaydi
         app.state.llm = build_llm(settings)
+        app.state.llm_max_tokens = settings.llm_max_output_tokens
         log.info("LLM: %s", " → ".join(app.state.llm.names) or "yo'q")
         yield
         await app.state.llm.aclose()                # HTTP ulanishlarni yopish

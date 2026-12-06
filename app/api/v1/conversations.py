@@ -7,19 +7,23 @@ GET    /api/v1/conversations/{id}               — suhbat + oxirgi xabarlar
 GET    /api/v1/conversations/{id}/messages      — eskiroq xabarlar (cursor bilan)
 PATCH  /api/v1/conversations/{id}               — nomini o'zgartirish
 DELETE /api/v1/conversations/{id}               — bazadan butunlay o'chirish
+POST   /api/v1/conversations/{id}/messages      — savol yuborish → AI javobi so'zma-so'z (SSE)
 """
 
 import uuid
 
-from fastapi import APIRouter, Depends, Query, Response
+from fastapi import APIRouter, Depends, Query, Request, Response
+from fastapi.responses import StreamingResponse
 
 from app.api.deps import get_conversation_repo, get_current_user
+from app.chat.messaging import MessageService
 from app.chat.schemas import (
     ConversationCreate,
     ConversationDetail,
     ConversationOut,
     ConversationRename,
     ConversationsPage,
+    MessageCreate,
     MessagesPage,
 )
 from app.chat.service import ChatService
@@ -73,3 +77,25 @@ async def delete(conversation_id: uuid.UUID, user: User = Depends(get_current_us
                  repo: ConversationRepository = Depends(get_conversation_repo)):
     await service.delete(repo, user, conversation_id)
     return Response(status_code=204)
+
+
+@router.post(
+    "/{conversation_id}/messages",
+    summary="Savol yuborish (javob so'zma-so'z keladi)",
+    response_class=StreamingResponse,
+    responses={
+        200: {"description": "SSE oqimi: start → delta (ko'p marta) → done yoki error",
+              "content": {"text/event-stream": {}}},
+        422: {"model": ErrorResponse}, 503: {"model": ErrorResponse},
+    },
+)
+async def send_message(conversation_id: uuid.UUID, body: MessageCreate, request: Request,
+                       user: User = Depends(get_current_user),
+                       repo: ConversationRepository = Depends(get_conversation_repo)):
+    state = request.app.state
+    messages = MessageService(state.llm, state.session_factory, state.llm_max_tokens)
+    stream = await messages.start(repo, user, conversation_id, body.content)
+    return StreamingResponse(stream, media_type="text/event-stream", headers={
+        "Cache-Control": "no-cache",
+        "X-Accel-Buffering": "no",       # nginx oqimni to'plab turmasin — so'zlar darhol ketsin
+    })
