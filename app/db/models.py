@@ -7,6 +7,8 @@ disease_proposals  — agronom "🆕 Yangi kasallik" deb yozgan ma'lumot (keyin 
 users              — sayt foydalanuvchilari (tashxis uchun shart emas, chat uchun kerak)
 refresh_tokens     — "eslab qolish" tokenlari: qaysi qurilmada kim kirgan, qachongacha
 login_throttle     — urinishlar hisobi va qulflar (parolni terib topishga qarshi)
+conversations      — chat suhbatlari (ChatGPT'dagi chap paneldagi har bir qator)
+messages           — suhbatdagi xabarlar: foydalanuvchi, LLM javobi, agronom javobi
 
 Tashxisning hayot yo'li (status):
     diagnosed       — model ishonchli javob berdi, tamom
@@ -20,7 +22,20 @@ import uuid
 from datetime import datetime, timezone
 from enum import Enum
 
-from sqlalchemy import JSON, BigInteger, Boolean, DateTime, Float, ForeignKey, Integer, String, Text, Uuid
+from sqlalchemy import (
+    JSON,
+    BigInteger,
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    Float,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    Uuid,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
@@ -174,3 +189,73 @@ class LoginThrottle(Base):
     count: Mapped[int] = mapped_column(Integer, default=0)
     window_started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
     locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+# ───────────────────────── chat ─────────────────────────
+
+class MessageRole(str, Enum):
+    USER = "user"                  # foydalanuvchi savoli (matn yoki rasm)
+    ASSISTANT = "assistant"        # LLM javobi yoki model tashxisi
+    AGRONOMIST = "agronomist"      # agronomning Telegram'dan kelgan javobi
+
+
+class MessageStatus(str, Enum):
+    COMPLETE = "complete"
+    STREAMING = "streaming"        # LLM javobni hali yozyapti
+    FAILED = "failed"              # provayder ishlamadi, limit tugadi va h.k.
+
+
+def _values(enum: type[Enum]) -> str:
+    return ", ".join(f"'{e.value}'" for e in enum)
+
+
+class Conversation(Base):
+    """Suhbat. O'chirilsa — bazadan BUTUNLAY o'chadi (xabarlari bilan birga, ON DELETE CASCADE)."""
+    __tablename__ = "conversations"
+    __table_args__ = (
+        # "Mening suhbatlarim" ro'yxati: shu foydalanuvchiniki, oxirgi yozilgani birinchi
+        Index("ix_conversations_user_updated", "user_id", "updated_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    title: Mapped[str] = mapped_column(String(120))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)  # oxirgi xabar vaqti
+
+
+class Message(Base):
+    """
+    Suhbatdagi bitta xabar.
+
+    Tarix (messages) suhbat obyekti bilan AVTOMATIK yuklanmaydi (relationship yo'q):
+    uzun suhbatda minglab xabar bo'lishi mumkin — har doim aniq so'rov bilan, sahifalab o'qiladi.
+    """
+    __tablename__ = "messages"
+    __table_args__ = (
+        # Tarix aynan shu tartibda o'qiladi: suhbat bo'yicha, vaqt bo'yicha
+        Index("ix_messages_conversation_created", "conversation_id", "created_at"),
+        # Baza darajasida qo'riqchi: kodda xato bo'lsa ham noto'g'ri qiymat yozilmaydi
+        CheckConstraint(f"role IN ({_values(MessageRole)})", name="ck_messages_role"),
+        CheckConstraint(f"status IN ({_values(MessageStatus)})", name="ck_messages_status"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    conversation_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("conversations.id", ondelete="CASCADE"))
+    role: Mapped[str] = mapped_column(String(20))
+    content: Mapped[str] = mapped_column(Text, default="")
+    status: Mapped[str] = mapped_column(String(20), default=MessageStatus.COMPLETE.value)
+    # Rasm yuborilgan bo'lsa — tashxisga havola (agronom javobi shu orqali shu chatga topib keladi).
+    # Tashxis o'chirilsa xabar qoladi, havola bo'shaydi (SET NULL).
+    diagnosis_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("diagnoses.id", ondelete="SET NULL"),
+                                                           index=True)
+
+    # LLM javobi haqida — xarajat, tezlik va modellarni solishtirish uchun
+    provider: Mapped[str | None] = mapped_column(String(30))           # gemini / groq
+    model: Mapped[str | None] = mapped_column(String(100))
+    input_tokens: Mapped[int | None] = mapped_column(Integer)
+    output_tokens: Mapped[int | None] = mapped_column(Integer)
+    latency_ms: Mapped[int | None] = mapped_column(Integer)
+    error_code: Mapped[str | None] = mapped_column(String(50))        # failed bo'lsa: nima uchun
+
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

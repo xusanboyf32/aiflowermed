@@ -47,17 +47,13 @@ async def test_token_hash_is_unique(session):
         await session.commit()
 
 
-async def test_token_needs_existing_user(session, engine):
-    if engine.dialect.name != "postgresql":
-        pytest.skip("SQLite tashqi kalitlarni (foreign key) sukut bo'yicha tekshirmaydi")
+async def test_token_needs_existing_user(session):
     session.add(token(uuid.uuid4()))
     with pytest.raises(IntegrityError):
         await session.commit()
 
 
-async def test_deleting_user_deletes_tokens(session, engine):
-    if engine.dialect.name != "postgresql":
-        pytest.skip("ON DELETE CASCADE — SQLite'da sukut bo'yicha o'chiq")
+async def test_deleting_user_deletes_tokens(session):
     u = user()
     session.add(u)
     await session.commit()
