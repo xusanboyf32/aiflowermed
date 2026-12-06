@@ -14,6 +14,7 @@ from datetime import datetime, timedelta, timezone
 from fastapi.concurrency import run_in_threadpool
 
 from app.auth.passwords import hash_password, needs_rehash, password_problem, verify_dummy, verify_password
+from app.auth.profile import ProfileError, clean_name, clean_phone
 from app.auth.throttle import Locked, Rule, Throttler, retry_text
 from app.auth.tokens import (
     MIN_SECRET_LENGTH,
@@ -248,18 +249,87 @@ class AuthService:
             refresh_expires_in=self.refresh_days * 24 * 3600,
         )
 
+    # ───────────── profil ─────────────
+
+    async def update_profile(self, users: UserRepository, user: User, changes: dict) -> User:
+        """changes — faqat mijoz YUBORGAN maydonlar (PATCH). Bittasi xato bo'lsa — hech narsa saqlanmaydi."""
+        labels = {"first_name": "Ism", "last_name": "Familiya"}
+        cleaned = {}
+        try:
+            for field, value in changes.items():
+                cleaned[field] = clean_phone(value) if field == "phone" else clean_name(value, labels[field])
+        except ProfileError as e:
+            raise AuthError(422, "invalid_profile", str(e)) from None
+        for field, value in cleaned.items():
+            setattr(user, field, value)
+        await users.commit()
+        return user
+
+    # ───────────── parolni o'zgartirish ─────────────
+
+    async def change_password(self, users: UserRepository, tokens: RefreshTokenRepository,
+                              user: User, old_password: str, new_password: str,
+                              current_refresh: str | None = None,
+                              throttle: ThrottleRepository | None = None, ip: str = "unknown") -> LoginResult:
+        """
+        Eski parol tekshiriladi (xatolar login limitiga qo'shiladi — tokenni o'g'irlagan odam
+        eski parolni terib topa olmasin). Muvaffaqiyatda:
+            - boshqa qurilmalardagi HAMMA sessiya yopiladi (refresh tokenlar bekor),
+            - password_changed_at — shundan oldingi access tokenlar ham darhol ishlamaydi,
+            - joriy qurilmaga YANGI access token qaytariladi (eskisi ham endi yaroqsiz).
+        """
+        throttler = Throttler(throttle) if throttle else None
+        key = self.limits.login.key(user.username, f"ip:{ip}")
+        if throttler and (locked := await throttler.locked(self.limits.login, key, _now())):
+            raise too_many(locked)
+
+        if not await run_in_threadpool(verify_password, user.password_hash, old_password):
+            if throttler:
+                _, locked = await throttler.hit(self.limits.login, key, _now())
+                await throttle.session.commit()
+                if locked:
+                    raise too_many(locked)
+            # 401 emas: token to'g'ri, faqat eski parol xato (401 frontendni "qayta login"ga yuborardi)
+            raise AuthError(400, "wrong_password", "Joriy parol noto'g'ri.")
+        if new_password == old_password:
+            raise AuthError(422, "weak_password", "Yangi parol eskisidan farq qilsin.")
+        if problem := password_problem(new_password, user.username):
+            raise AuthError(422, "weak_password", problem)
+
+        now = _now()
+        current = await tokens.get(hash_refresh_token(current_refresh)) if current_refresh else None
+        keep = current.family_id if current and current.user_id == user.id and not current.revoked_at else None
+
+        user.password_hash = await run_in_threadpool(hash_password, new_password)
+        user.password_changed_at = now
+        await tokens.revoke_all_for_user(user.id, now, keep_family=keep)
+        if throttler:
+            await throttler.reset(key)
+        await users.commit()
+        return LoginResult(
+            user=user,
+            access_token=create_access_token(user.id, self.jwt_secret, self.access_minutes, now),
+            access_expires_in=self.access_minutes * 60,
+            refresh_token="",                       # cookie o'zgarmaydi (joriy sessiya davom etadi)
+            refresh_expires_in=0,
+        )
+
     # ───────────── joriy foydalanuvchi ─────────────
 
     async def current_user(self, users: UserRepository, access_token: str | None) -> User:
         if not access_token:
             raise AuthError(401, "not_authenticated", "Avval tizimga kiring.")
         try:
-            user_id = decode_access_token(access_token, self.jwt_secret)
+            claims = decode_access_token(access_token, self.jwt_secret)
         except InvalidToken:
             raise AuthError(401, "invalid_token", "Sessiya tugagan yoki token yaroqsiz. Qayta kiring.") from None
-        user = await users.get(user_id)
+        user = await users.get(claims.user_id)
         if user is None or not user.is_active:      # o'chirilgan yoki bloklangan — token kuchini yo'qotadi
             raise AuthError(401, "invalid_token", "Sessiya tugagan yoki token yaroqsiz. Qayta kiring.")
+        if user.password_changed_at and claims.issued_at < int(_utc(user.password_changed_at).timestamp()):
+            # Parol o'zgarishidan OLDIN berilgan token (o'g'irlangan bo'lishi mumkin) — yaroqsiz.
+            # iat butun soniya, shuning uchun o'zgarish soniyasining boshi bilan solishtiramiz.
+            raise AuthError(401, "invalid_token", "Parol o'zgartirilgan. Qayta kiring.")
         return user
 
 

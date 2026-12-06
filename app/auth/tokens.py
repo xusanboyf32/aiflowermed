@@ -19,6 +19,8 @@ import secrets
 import uuid
 from datetime import datetime, timedelta, timezone
 
+from dataclasses import dataclass
+
 import jwt
 
 ALGORITHM = "HS256"
@@ -28,6 +30,12 @@ MIN_SECRET_LENGTH = 32
 
 class InvalidToken(Exception):
     pass
+
+
+@dataclass(frozen=True)
+class AccessClaims:
+    user_id: uuid.UUID
+    issued_at: int              # iat — unix soniya (JWT standarti butun soniya saqlaydi)
 
 
 def create_access_token(user_id: uuid.UUID, secret: str, minutes: int,
@@ -43,8 +51,8 @@ def create_access_token(user_id: uuid.UUID, secret: str, minutes: int,
     return jwt.encode(payload, secret, algorithm=ALGORITHM)
 
 
-def decode_access_token(token: str, secret: str) -> uuid.UUID:
-    """Token to'g'ri va muddati o'tmagan bo'lsa — foydalanuvchi ID'si. Aks holda InvalidToken."""
+def decode_access_token(token: str, secret: str) -> AccessClaims:
+    """Token to'g'ri va muddati o'tmagan bo'lsa — kim va qachon berilgan. Aks holda InvalidToken."""
     try:
         payload = jwt.decode(
             token, secret,
@@ -54,7 +62,7 @@ def decode_access_token(token: str, secret: str) -> uuid.UUID:
         )
         if payload.get("type") != "access":
             raise InvalidToken("access token emas")
-        return uuid.UUID(payload["sub"])
+        return AccessClaims(user_id=uuid.UUID(payload["sub"]), issued_at=int(payload["iat"]))
     except (jwt.PyJWTError, ValueError) as e:
         raise InvalidToken(str(e)) from e
 

@@ -18,6 +18,21 @@ class LoginRequest(BaseModel):
     password: str = Field(max_length=1024, examples=["kuchli-parol-1"])
 
 
+class ProfileUpdate(BaseModel):
+    """
+    PATCH: faqat YUBORILGAN maydonlar o'zgaradi. null yoki "" — maydonni tozalaydi.
+        {"phone": "+998 90 123 45 67"}   → faqat telefon o'zgaradi, ism-familiya o'z holicha
+    """
+    first_name: str | None = Field(default=None, max_length=200, examples=["Rustam"])
+    last_name: str | None = Field(default=None, max_length=200, examples=["Karimov"])
+    phone: str | None = Field(default=None, max_length=40, examples=["+998 90 123 45 67"])
+
+
+class ChangePasswordRequest(BaseModel):
+    old_password: str = Field(max_length=1024)
+    new_password: str = Field(max_length=1024)
+
+
 class UserOut(BaseModel):
     """Foydalanuvchi haqida mijozga qaytariladigan ma'lumot. password_hash bu yerda YO'Q."""
     model_config = ConfigDict(from_attributes=True)

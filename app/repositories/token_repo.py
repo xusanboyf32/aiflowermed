@@ -41,5 +41,17 @@ class RefreshTokenRepository:
             .values(revoked_at=now)
         )
 
+    async def get(self, token_hash: str) -> RefreshToken | None:
+        result = await self.session.execute(select(RefreshToken).where(RefreshToken.token_hash == token_hash))
+        return result.scalar_one_or_none()
+
+    async def revoke_all_for_user(self, user_id: uuid.UUID, now: datetime,
+                                  keep_family: uuid.UUID | None = None) -> None:
+        """Foydalanuvchining HAMMA qurilmalaridagi sessiyalar (keep_family — joriy qurilmadan tashqari)."""
+        query = update(RefreshToken).where(RefreshToken.user_id == user_id, RefreshToken.revoked_at.is_(None))
+        if keep_family is not None:
+            query = query.where(RefreshToken.family_id != keep_family)
+        await self.session.execute(query.values(revoked_at=now))
+
     async def commit(self) -> None:
         await self.session.commit()

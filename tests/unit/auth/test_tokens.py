@@ -19,13 +19,20 @@ USER = uuid.uuid4()
 
 
 def test_roundtrip():
-    assert decode_access_token(create_access_token(USER, SECRET, 15), SECRET) == USER
+    now = datetime.now(timezone.utc).replace(microsecond=999_000) - timedelta(seconds=5)
+    claims = decode_access_token(create_access_token(USER, SECRET, 15, now=now), SECRET)
+    assert claims.user_id == USER
+    assert claims.issued_at == int(now.timestamp())                  # butun soniya
 
 
 def test_payload_has_no_secrets():
     """JWT ichi shifrlanmagan — har kim o'qiy oladi. U yerda faqat ID va vaqtlar."""
     payload = jwt.decode(create_access_token(USER, SECRET, 15), options={"verify_signature": False})
     assert set(payload) == {"sub", "type", "iss", "iat", "exp"}
+
+
+def test_roundtrip_fresh_token():
+    assert decode_access_token(create_access_token(USER, SECRET, 15), SECRET).user_id == USER
 
 
 def test_expires():
