@@ -1,0 +1,47 @@
+# RAG qidiruvi uchun baholash to'plami: haqiqiy dehqon savollari va qaysi kartochka topilishi KERAK.
+# expect: ro'yxatdagi kartochkalardan biri 1-o'rinda bo'lishi kerak; [] — hech biri topilmasligi kerak.
+# Yangi xato topilsa — shu yerga qo'shiladi (regressiya bo'lmasin).
+
+- q: "Pomidorimning pastki barglari sarg'ayib, qora dog'lar paydo bo'ldi"
+  expect: [tomato_early_blight, tomato_late_blight, tomato_septoria_leaf_spot]
+- q: "Barglarda katta qo'ng'ir dog'lar, orqasida oq g'ubor bor, havo nam"
+  expect: [tomato_late_blight]
+- q: "dog'larning ichida halqalar bor, nishonga o'xshaydi"
+  expect: [tomato_early_blight, tomato_target_spot]
+- q: "barg ostida mayda oq hasharotlar, yosh barglar buralib qolyapti"
+  expect: [tomato_yellow_leaf_curl_virus]
+- q: "bargda o'rgimchak to'ri, mayda nuqtalar, barglar quriyapti"
+  expect: [tomato_spider_mites]
+- q: "barglar ola-bula, mozaika naqsh paydo bo'ldi"
+  expect: [tomato_mosaic_virus]
+- q: "barg orqasida zaytun rang mog'or, issiqxonada juda nam"
+  expect: [tomato_leaf_mold]
+- q: "mayda kulrang dog'lar o'rtasida qora nuqtalar bor"
+  expect: [tomato_septoria_leaf_spot]
+- q: "mevada qo'tirsimon dog'lar, bargda mayda qora yog'li dog'lar"
+  expect: [tomato_bacterial_spot]
+- q: "fitoftoroz"
+  expect: [tomato_late_blight]
+- q: "alternariozga nima qilish kerak"
+  expect: [tomato_early_blight]
+- q: "kanaga qarshi nima sepsa bo'ladi"
+  expect: [tomato_spider_mites]
+- q: "oqqanot ko'payib ketdi"
+  expect: [tomato_yellow_leaf_curl_virus]
+- q: "mevalarda qattiq qo'ng'ir dog'lar, poyada qora dog'"
+  expect: [tomato_late_blight]
+- q: "фитофтороз касаллигига нима қилай"
+  expect: [tomato_late_blight]
+- q: "Помидор баргларида ўргимчак тўри бор"
+  expect: [tomato_spider_mites]
+- q: "barglar bronza rangga kirib quriyapti"
+  expect: [tomato_spider_mites]
+# Umumiy yoki mavzudan tashqari — kasallik kartochkasi TIQILMASLIGI kerak
+- q: "Pomidorni qachon ekish kerak?"
+  expect: []
+- q: "Ertaga ob-havo qanday?"
+  expect: []
+- q: "O'g'itni qancha solish kerak?"
+  expect: []
+- q: "Salom, yaxshimisiz?"
+  expect: []

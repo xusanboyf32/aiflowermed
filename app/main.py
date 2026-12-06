@@ -29,6 +29,7 @@ from app.db.session import make_engine, make_session_factory
 from app.domain.labels import SEVERITY
 from app.i18n.localize import Script
 from app.knowledge.cards import KnowledgeBase
+from app.knowledge.search import CardSearch
 from app.llm.factory import build_llm
 from app.services.diagnosis_service import DiagnosisService
 from app.storage.local import LocalImageStorage
@@ -87,6 +88,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             log.warning("AIFM_SHOW_DRAFT_CARDS=true — tekshirilmagan kartochkalar mijozga ko'rinadi!")
 
         app.state.diagnosis_service = DiagnosisService(classifier, storage, knowledge)
+        # Chat uchun qidiruv (RAG) — faqat mijozga ko'rinadigan kartochkalar bo'yicha
+        app.state.card_search = CardSearch(knowledge.visible())
         app.state.model_name = classifier.passport.name
         log.info("model yuklandi: %s (%d toifa)", classifier.passport.name, len(classifier.classes))
 

@@ -113,7 +113,7 @@ def test_llm_gets_system_prompt_history_and_question(chat):
     send(c, h, conv_id, "Birinchi savol")
     send(c, h, conv_id, "Ikkinchi savol")
     sent = fake.calls[-1]
-    assert sent[0].role == "system" and sent[0].content == SYSTEM_PROMPT
+    assert sent[0].role == "system" and sent[0].content.startswith(SYSTEM_PROMPT)
     assert [(m.role, m.content) for m in sent[1:]] == [
         ("user", "Birinchi savol"), ("assistant", REPLY), ("user", "Ikkinchi savol")]
 
@@ -144,6 +144,12 @@ def test_prompt_has_the_rules():
     assert "faqat ekinlar va agronomiya bo'yicha yordam bera olaman" in SYSTEM_PROMPT
     assert "DOZASINI" in SYSTEM_PROMPT and "o'zbek tilida" in SYSTEM_PROMPT
     assert "oqqanot" in SYSTEM_PROMPT and "shira" in SYSTEM_PROMPT        # sinovda adashgan atamalar
+
+
+def test_prompt_forbids_merging_steps():
+    """v3 sinovida: "fungitsid" + "ildiz ostiga sug'oring" qo'shilib, "fungitsidni sug'oring" chiqdi."""
+    assert "MA'NOSINI O'ZGARTIRMASDAN" in SYSTEM_PROMPT
+    assert "preparatga tegishli emas" in SYSTEM_PROMPT
 
 
 def test_prompt_has_no_english_examples():
@@ -231,3 +237,72 @@ async def test_client_leaving_midway_saves_partial_as_failed(engine):
     async with factory() as s:
         answer = (await s.execute(select(Message).where(Message.role == "assistant"))).scalar_one()
     assert (answer.status, answer.error_code, answer.content) == ("failed", "client_disconnected", "Bu")
+
+
+
+# ───────────────────────── bilim bazasi (RAG) ─────────────────────────
+
+@pytest.fixture
+def rag_chat(make_client):
+    with make_client() as client:
+        h = login(client, "ali")
+        fake = FakeLLM(REPLY, "groq")
+        client.app.state.llm = FallbackLLM([fake], retry_delay=0)
+        conv = client.post(URL, headers=h, json={}).json()
+        yield client, h, conv["id"], fake
+
+
+def test_relevant_card_goes_to_llm(rag_chat):
+    c, h, conv_id, fake = rag_chat
+    _, events = send(c, h, conv_id, "Barglarda katta qo'ng'ir dog'lar, orqasida oq g'ubor bor")
+    system = fake.calls[-1][0].content
+    assert "BILIM BAZASI (agronom tekshirgan" in system
+    assert "### Fitoftoroz" in system
+    assert "Ridomil Gold" in system                                        # preparat — kartochkadan
+    assert "Phytophthora" not in system and "late blight" not in system.lower()   # ilmiy/inglizcha nom yo'q
+    # Bakterial dog'lanish bilan deyarli teng ball oladi — ikkalasi ham LLM'ga boradi (prompt: farqini ayt)
+    assert {"id": "tomato_late_blight", "name": "Fitoftoroz (kech fitoftoroz)"} in events[-1][1]["sources"]
+
+
+def test_general_question_gets_no_card(rag_chat):
+    c, h, conv_id, fake = rag_chat
+    _, events = send(c, h, conv_id, "Pomidorni qachon ekish kerak?")
+    system = fake.calls[-1][0].content
+    assert "mos tekshirilgan kartochka topilmadi" in system
+    assert "aniq preparat (savdo nomi) aytma" in system
+    assert events[-1][1]["sources"] == []
+
+
+def test_follow_up_question_finds_card_from_history(rag_chat):
+    """ "Unga qaysi dori sepay?" — kasallik nomi yo'q, lekin oldingi savoldan topiladi."""
+    c, h, conv_id, fake = rag_chat
+    send(c, h, conv_id, "bargda o'rgimchak to'ri, mayda nuqtalar, barglar quriyapti")
+    _, events = send(c, h, conv_id, "Unga qaysi dori sepay?")
+    assert "### O'rgimchakkana" in fake.calls[-1][0].content
+    assert events[-1][1]["sources"][0]["id"] == "tomato_spider_mites"
+
+
+def test_cyrillic_question_finds_card(rag_chat):
+    c, h, conv_id, _ = rag_chat
+    _, events = send(c, h, conv_id, "Помидор баргларида ўргимчак тўри бор")
+    assert events[-1][1]["sources"][0]["id"] == "tomato_spider_mites"
+
+
+def test_draft_cards_are_not_used_for_customers(make_client, tmp_path):
+    """Tasdiqlanmagan (draft) kartochka chatda ham ishlatilmaydi."""
+    from tests.helpers.knowledge import draft_copy
+    with make_client(knowledge_dir=str(draft_copy(tmp_path))) as c:
+        h = login(c, "ali")
+        fake = FakeLLM(REPLY, "groq")
+        c.app.state.llm = FallbackLLM([fake], retry_delay=0)
+        conv_id = c.post(URL, headers=h, json={}).json()["id"]
+        _, events = send(c, h, conv_id, "Barglarda katta qo'ng'ir dog'lar, orqasida oq g'ubor bor")
+    assert events[-1][1]["sources"] == []
+    assert "Ridomil" not in fake.calls[-1][0].content
+
+
+def test_approved_cards_are_used_by_default(chat):
+    """Haqiqiy kartochkalar tasdiqlangan — serverdagi sukut sozlamada ham RAG ishlaydi."""
+    c, h, conv_id, fake = chat
+    _, events = send(c, h, conv_id, "bargda o'rgimchak to'ri, mayda nuqtalar, barglar quriyapti")
+    assert events[-1][1]["sources"][0]["id"] == "tomato_spider_mites"

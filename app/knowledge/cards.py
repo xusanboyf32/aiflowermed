@@ -140,6 +140,10 @@ class KnowledgeBase:
             return None
         return card
 
+    def visible(self) -> list[DiseaseCard]:
+        """Mijozga ko'rsatsa bo'ladigan kartochkalar (tasdiqlangan; lokal sinovda — qoralamalar ham)."""
+        return [c for c in self.cards.values() if c.approved or self.show_drafts]
+
     def missing(self, class_ids: list[str]) -> list[str]:
         """Model biladigan, lekin kartochkasi yo'q toifalar (ishga tushishda tekshiriladi)."""
         return [c for c in class_ids if c not in self.cards]

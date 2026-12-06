@@ -93,7 +93,7 @@ async def send_message(conversation_id: uuid.UUID, body: MessageCreate, request:
                        user: User = Depends(get_current_user),
                        repo: ConversationRepository = Depends(get_conversation_repo)):
     state = request.app.state
-    messages = MessageService(state.llm, state.session_factory, state.llm_max_tokens)
+    messages = MessageService(state.llm, state.session_factory, state.llm_max_tokens, state.card_search)
     stream = await messages.start(repo, user, conversation_id, body.content)
     return StreamingResponse(stream, media_type="text/event-stream", headers={
         "Cache-Control": "no-cache",

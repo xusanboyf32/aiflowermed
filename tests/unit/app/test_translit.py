@@ -2,7 +2,7 @@
 
 import pytest
 
-from app.i18n.translit import strip_marks, to_cyrillic
+from app.i18n.translit import strip_marks, to_cyrillic, to_latin
 
 
 @pytest.mark.parametrize("latin,cyrillic", [
@@ -107,3 +107,16 @@ def test_empty():
 
 def test_strip_marks_for_latin_answer():
     assert strip_marks("tamaki oqqanoti (`Bemisia tabaci`)") == "tamaki oqqanoti (Bemisia tabaci)"
+
+
+
+@pytest.mark.parametrize("cyrillic,latin", [
+    ("Фитофтороз", "fitoftoroz"),
+    ("ўргимчак тўри", "o'rgimchak to'ri"),
+    ("ғубор", "g'ubor"),
+    ("шира", "shira"),
+    ("қора доғлар", "qora dog'lar"),
+    ("already latin", "already latin"),
+])
+def test_to_latin_for_search(cyrillic, latin):
+    assert to_latin(cyrillic) == latin

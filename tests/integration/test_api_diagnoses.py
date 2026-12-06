@@ -23,6 +23,7 @@ from app.repositories.diagnosis_repo import DiagnosisRepository  # noqa: E402
 from app.i18n.translit import to_cyrillic  # noqa: E402
 from app.main import create_app  # noqa: E402
 from tests.helpers.images import leaf_image, to_bytes  # noqa: E402
+from tests.helpers.knowledge import draft_copy  # noqa: E402
 from tests.helpers.tiny_model import make_model_dir  # noqa: E402
 
 URL = "/api/v1/diagnoses"
@@ -279,21 +280,28 @@ def test_new_disease_is_shown_with_disclaimer(make_client):
 
 # ───────────────────────── kartochka (tavsiya) ─────────────────────────
 
-def test_draft_cards_are_hidden_from_customers(client):
-    """Kartochkalar hali tasdiqlanmagan (draft) — mijozga chiqmasligi kerak."""
-    body = client.post(URL, files=[jpg()]).json()
+def test_draft_cards_are_hidden_from_customers(make_client, tmp_path):
+    """Tasdiqlanmagan (draft) kartochka — mijozga chiqmasligi kerak."""
+    with make_client(knowledge_dir=str(draft_copy(tmp_path))) as c:
+        body = c.post(URL, files=[jpg()]).json()
     assert body["status"] == "diagnosed"
     assert body["advice"] is None
 
 
-def test_diagnosed_result_has_advice_when_drafts_allowed(make_client):
-    with make_client(show_draft_cards=True) as c:
-        body = c.post(URL, files=[jpg()]).json()
-        again = c.get(body["result_url"].split("testserver")[-1]).json()
+def test_draft_cards_visible_only_when_allowed(make_client, tmp_path):
+    with make_client(knowledge_dir=str(draft_copy(tmp_path)), show_draft_cards=True) as c:
+        advice = c.post(URL, files=[jpg()]).json()["advice"]
+    assert advice is not None and advice["approved"] is False
+
+
+def test_diagnosed_result_has_approved_advice(client):
+    """Haqiqiy kartochkalar tasdiqlangan — mijoz sukut bo'yicha tavsiyani ko'radi."""
+    body = client.post(URL, files=[jpg()]).json()
+    again = client.get(body["result_url"].split("testserver")[-1]).json()
     advice = body["advice"]
     assert advice["disease_id"] == body["top"][0]["disease_id"]
     assert advice["source"] == "model"
-    assert advice["approved"] is False
+    assert advice["approved"] is True
     assert advice["card"]["name_uz"] == body["top"][0]["name"]
     assert advice["text"]
     assert again["advice"] == advice                      # GET ham xuddi shu javobni beradi

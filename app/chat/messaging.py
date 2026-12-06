@@ -4,7 +4,8 @@ Savol yuborish → LLM javobi so'zma-so'z (SSE oqimi).
 Oqim (har bir hodisa — "event: <nomi>\\ndata: <json>\\n\\n"):
     start  {"user_message_id", "assistant_message_id"}
     delta  {"text": "Fitoftoroz "}            ← ko'p marta
-    done   {"message_id", "provider", "model", "input_tokens", "output_tokens", "latency_ms"}
+    done   {"message_id", "provider", "model", "input_tokens", "output_tokens", "latency_ms",
+            "sources": [{"id", "name"}]}     ← javob qaysi kartochkalarga tayangan (RAG)
     error  {"code", "message"}                ← done o'rniga, agar LLM ishlamasa
 
 Nega oqim davomida ALOHIDA baza sessiyasi:
@@ -32,6 +33,7 @@ from app.chat.prompt import build_messages
 from app.chat.service import DEFAULT_TITLE, not_found
 from app.core.errors import AppError
 from app.db.models import Conversation, Message, MessageRole, MessageStatus, User
+from app.knowledge.search import CardSearch
 from app.llm.base import LLMError, StreamEnd, TextDelta
 from app.llm.fallback import FallbackLLM
 from app.repositories.conversation_repo import ConversationRepository
@@ -78,8 +80,10 @@ def sse(event: str, data: dict) -> str:
 
 
 class MessageService:
-    def __init__(self, llm: FallbackLLM, session_factory: async_sessionmaker[AsyncSession], max_tokens: int):
+    def __init__(self, llm: FallbackLLM, session_factory: async_sessionmaker[AsyncSession], max_tokens: int,
+                 search: CardSearch | None = None):
         self.llm = llm
+        self.search = search
         self.session_factory = session_factory
         self.max_tokens = max_tokens
 
@@ -108,10 +112,29 @@ class MessageService:
             conv.title = title_from(question)            # birinchi savoldan avtomatik nom
         await repo.commit()
 
-        llm_messages = build_messages(history, question)
-        return self._stream(user_msg.id, answer.id, llm_messages)
+        cards = self.find_cards(question, history)
+        log.info("RAG: %s", [c.id for c in cards] or "kartochka topilmadi")
+        llm_messages = build_messages(history, question, cards)
+        sources = [{"id": c.id, "name": c.name_uz} for c in cards]
+        return self._stream(user_msg.id, answer.id, llm_messages, sources)
 
-    async def _stream(self, user_message_id: uuid.UUID, answer_id: uuid.UUID, llm_messages) -> AsyncIterator[str]:
+    def find_cards(self, question: str, history: list[Message]) -> list:
+        """
+        Avval faqat savolning o'zi bo'yicha. Topilmasa — oldingi savollar bilan birga:
+            "Barglarda qora dog'lar"  →  ...  →  "Unga qaysi dori sepay?"  (bu savolda kasallik nomi yo'q)
+        Ikkinchi savolni birinchisi bilan birga qidirsak — kartochka topiladi.
+        """
+        if self.search is None:
+            return []
+        hits = self.search.search(question)
+        if not hits:
+            previous = [m.content for m in history if m.role == MessageRole.USER.value][-2:]
+            if previous:
+                hits = self.search.search(" ".join([*previous, question]))
+        return [h.card for h in hits]
+
+    async def _stream(self, user_message_id: uuid.UUID, answer_id: uuid.UUID, llm_messages,
+                      sources: list[dict] | None = None) -> AsyncIterator[str]:
         yield sse("start", {"user_message_id": str(user_message_id), "assistant_message_id": str(answer_id)})
         parts: list[str] = []
         t0 = time.perf_counter()
@@ -131,7 +154,8 @@ class MessageService:
                              event.usage.input_tokens, event.usage.output_tokens)
                     yield sse("done", {"message_id": str(answer_id), "provider": event.provider,
                                        "model": event.model, "input_tokens": event.usage.input_tokens,
-                                       "output_tokens": event.usage.output_tokens, "latency_ms": latency})
+                                       "output_tokens": event.usage.output_tokens, "latency_ms": latency,
+                                       "sources": sources or []})
         except LLMError as e:
             log.warning("chat LLM xatosi: %s", e)
             await self._save(answer_id, "".join(parts), MessageStatus.FAILED, error_code=e.code,
