@@ -2,7 +2,8 @@
 Savol yuborish → LLM javobi so'zma-so'z (SSE oqimi).
 
 Oqim (har bir hodisa — "event: <nomi>\\ndata: <json>\\n\\n"):
-    start  {"user_message_id", "assistant_message_id"}
+    start  {"user_message_id", "assistant_message_id",
+            "diagnosis": {...}}                ← faqat rasm yuborilganda: model natijasi (darhol ko'rsatish uchun)
     delta  {"text": "Fitoftoroz "}            ← ko'p marta
     done   {"message_id", "provider", "model", "input_tokens", "output_tokens", "latency_ms",
             "sources": [{"id", "name"}]}     ← javob qaysi kartochkalarga tayangan (RAG)
@@ -27,16 +28,21 @@ import uuid
 from collections.abc import AsyncIterator
 from datetime import datetime, timedelta, timezone
 
+from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.chat.prompt import build_messages
+from app.chat.findings import Finding, finding_for
+from app.chat.prompt import PHOTO_PLACEHOLDER, build_messages, diagnosis_block, photo_question
 from app.chat.service import DEFAULT_TITLE, not_found
 from app.core.errors import AppError
-from app.db.models import Conversation, Message, MessageRole, MessageStatus, User
+from app.db.models import Conversation, Diagnosis, Message, MessageRole, MessageStatus, User
+from app.knowledge.cards import DiseaseCard, KnowledgeBase
 from app.knowledge.search import CardSearch
 from app.llm.base import LLMError, StreamEnd, TextDelta
 from app.llm.fallback import FallbackLLM
 from app.repositories.conversation_repo import ConversationRepository
+from app.repositories.diagnosis_repo import DiagnosisRepository
+from app.services.diagnosis_service import DiagnosisService, UploadedImage
 
 log = logging.getLogger("chat")
 
@@ -66,6 +72,14 @@ def clean_content(content: str) -> str:
     return content
 
 
+def clean_caption(content: str | None) -> str | None:
+    """Rasm izohi ixtiyoriy: bo'sh bo'lsa None, uzun bo'lsa — xato."""
+    content = (content or "").strip()
+    if len(content) > CONTENT_MAX:
+        raise AppError(422, "message_too_long", f"Xabar {CONTENT_MAX} belgidan oshmasin.")
+    return content or None
+
+
 def title_from(question: str) -> str:
     """Birinchi savoldan suhbat nomi: 60 belgigacha, so'z o'rtasida kesmasdan."""
     text = re.sub(r"\s+", " ", question).strip()
@@ -81,42 +95,101 @@ def sse(event: str, data: dict) -> str:
 
 class MessageService:
     def __init__(self, llm: FallbackLLM, session_factory: async_sessionmaker[AsyncSession], max_tokens: int,
-                 search: CardSearch | None = None):
+                 search: CardSearch | None = None, knowledge: KnowledgeBase | None = None):
         self.llm = llm
         self.search = search
+        self.knowledge = knowledge or KnowledgeBase({})
         self.session_factory = session_factory
         self.max_tokens = max_tokens
 
-    async def start(self, repo: ConversationRepository, user: User, conversation_id: uuid.UUID,
-                    content: str) -> AsyncIterator[str]:
-        """
-        Oqim BOSHLANISHIDAN OLDIN tekshiriladigan hamma narsa shu yerda (xato bo'lsa — oddiy JSON javob):
-        suhbat egasi, matn, LLM sozlanganmi. Keyin savol va bo'sh javob xabari saqlanadi.
-        """
-        question = clean_content(content)
+    async def _open(self, repo: ConversationRepository, user: User, conversation_id: uuid.UUID) -> Conversation:
+        """Oqimdan OLDINGI tekshiruvlar: suhbat egasi (aks holda 404) va LLM sozlanganmi (aks holda 503)."""
         conv = await repo.get_owned(conversation_id, user.id)
         if conv is None:
             raise not_found()
         if not self.llm.providers:
             raise AppError(503, "llm_not_configured", "AI chat hozircha sozlanmagan.")
+        return conv
+
+    async def start(self, repo: ConversationRepository, user: User, conversation_id: uuid.UUID,
+                    content: str) -> AsyncIterator[str]:
+        """
+        Matnli savol. Xato bo'lsa (suhbat yo'q, matn bo'sh, LLM sozlanmagan) — oqim boshlanmaydi,
+        oddiy JSON javob qaytadi. Keyin savol va bo'sh javob xabari saqlanadi.
+        """
+        question = clean_content(content)
+        conv = await self._open(repo, user, conversation_id)
+        history = await repo.messages(conv.id, limit=50, before=None)
+
+        # Suhbatda avval rasm yuborilgan bo'lsa — o'sha tashxis kartochkasi birinchi o'rinda
+        # ("Qanday davolayman?" savolida kasallik nomi yo'q, lekin gap o'sha rasm haqida)
+        finding = await self._last_finding(repo, history)
+        cards = self.find_cards(question, history)
+        if finding and finding.card:
+            cards = [finding.card, *[c for c in cards if c.id != finding.card.id]][:2]
+        note = diagnosis_block(finding, fresh=False) if finding else None
+
+        user_msg, answer = await self._save_question(repo, conv, history, question)
+        log.info("RAG: %s", [c.id for c in cards] or "kartochka topilmadi")
+        return self._stream(user_msg.id, answer.id, build_messages(history, question, cards, note),
+                            self._sources(cards))
+
+    async def start_with_image(self, repo: ConversationRepository, user: User, conversation_id: uuid.UUID,
+                               content: str | None, images: list[UploadedImage],
+                               diagnoses: DiagnosisService) -> AsyncIterator[str]:
+        """
+        Rasm (+ ixtiyoriy izoh):
+            1. tekshiruvlar (suhbat, LLM) — model ishlashidan OLDIN: begona suhbatga rasm saqlanmasin
+            2. sifat + model (thread'da). Sifatsiz bo'lsa — ImageQualityError (endpoint 422 qaytaradi)
+            3. tashxis bazaga saqlanadi (ishonchsiz bo'lsa — bot uni agronomga o'zi yuboradi)
+            4. savol xabari diagnosis_id bilan, LLM'ga — model natijasi + kartochka
+        """
+        caption = clean_caption(content)
+        conv = await self._open(repo, user, conversation_id)
+
+        analysis = await run_in_threadpool(diagnoses.analyze, images)
+        diagnosis = await diagnoses.save(DiagnosisRepository(repo.session), analysis, images)
+        finding = finding_for(diagnosis, self.knowledge)
+        log.info("chat rasm: %s %s p=%.3f", finding.status.value, finding.disease_id, finding.confidence)
 
         history = await repo.messages(conv.id, limit=50, before=None)
+        title = caption or (f"Rasm: {finding.name}" if finding.name else "Rasm tahlili")
+        user_msg, answer = await self._save_question(repo, conv, history, caption or PHOTO_PLACEHOLDER,
+                                                     diagnosis_id=diagnosis.id, title=title)
+
+        cards = [finding.card] if finding.card else []
+        llm_messages = build_messages(history, photo_question(caption), cards,
+                                      diagnosis_block(finding, fresh=True))
+        return self._stream(user_msg.id, answer.id, llm_messages, self._sources(cards),
+                            start_extra={"diagnosis": finding.public()})
+
+    async def _save_question(self, repo: ConversationRepository, conv: Conversation, history: list[Message],
+                             content: str, diagnosis_id: uuid.UUID | None = None,
+                             title: str | None = None) -> tuple[Message, Message]:
+        """Savol (complete) + bo'sh javob (streaming) bitta tranzaksiyada. Birinchi xabardan — suhbat nomi."""
         now = datetime.now(timezone.utc)
-        user_msg = Message(conversation_id=conv.id, role=MessageRole.USER.value, content=question,
-                           status=MessageStatus.COMPLETE.value, created_at=now)
+        user_msg = Message(conversation_id=conv.id, role=MessageRole.USER.value, content=content,
+                           status=MessageStatus.COMPLETE.value, diagnosis_id=diagnosis_id, created_at=now)
         answer = Message(id=uuid.uuid4(), conversation_id=conv.id, role=MessageRole.ASSISTANT.value, content="",
                          status=MessageStatus.STREAMING.value, created_at=now + _TICK)
         repo.session.add_all([user_msg, answer])
         conv.updated_at = now
         if conv.title == DEFAULT_TITLE and not history:
-            conv.title = title_from(question)            # birinchi savoldan avtomatik nom
+            conv.title = title_from(title or content)    # birinchi xabardan avtomatik nom
         await repo.commit()
+        return user_msg, answer
 
-        cards = self.find_cards(question, history)
-        log.info("RAG: %s", [c.id for c in cards] or "kartochka topilmadi")
-        llm_messages = build_messages(history, question, cards)
-        sources = [{"id": c.id, "name": c.name_uz} for c in cards]
-        return self._stream(user_msg.id, answer.id, llm_messages, sources)
+    async def _last_finding(self, repo: ConversationRepository, history: list[Message]) -> Finding | None:
+        """Suhbatdagi ENG OXIRGI rasm tashxisi (holati yangilangan bo'lishi mumkin: agronom javob bergan)."""
+        diagnosis_id = next((m.diagnosis_id for m in reversed(history) if m.diagnosis_id), None)
+        if diagnosis_id is None:
+            return None
+        diagnosis = await repo.session.get(Diagnosis, diagnosis_id)
+        return finding_for(diagnosis, self.knowledge) if diagnosis else None
+
+    @staticmethod
+    def _sources(cards: list[DiseaseCard]) -> list[dict]:
+        return [{"id": c.id, "name": c.name_uz} for c in cards]
 
     def find_cards(self, question: str, history: list[Message]) -> list:
         """
@@ -128,14 +201,16 @@ class MessageService:
             return []
         hits = self.search.search(question)
         if not hits:
-            previous = [m.content for m in history if m.role == MessageRole.USER.value][-2:]
+            previous = [m.content for m in history
+                        if m.role == MessageRole.USER.value and m.content != PHOTO_PLACEHOLDER][-2:]
             if previous:
                 hits = self.search.search(" ".join([*previous, question]))
         return [h.card for h in hits]
 
     async def _stream(self, user_message_id: uuid.UUID, answer_id: uuid.UUID, llm_messages,
-                      sources: list[dict] | None = None) -> AsyncIterator[str]:
-        yield sse("start", {"user_message_id": str(user_message_id), "assistant_message_id": str(answer_id)})
+                      sources: list[dict] | None = None, start_extra: dict | None = None) -> AsyncIterator[str]:
+        yield sse("start", {"user_message_id": str(user_message_id), "assistant_message_id": str(answer_id),
+                            **(start_extra or {})})
         parts: list[str] = []
         t0 = time.perf_counter()
         finished = False
