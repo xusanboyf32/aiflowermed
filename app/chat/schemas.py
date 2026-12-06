@@ -15,6 +15,11 @@ class ConversationRename(BaseModel):
     title: str = Field(max_length=1000, examples=["Fitoftorozga qarshi kurash"])
 
 
+class MessageCreate(BaseModel):
+    # max_length — juda katta so'rovni Pydantic'ning o'zi rad etsin. Aniq qoida (1–2000) — servisda.
+    content: str = Field(max_length=10_000, examples=["Pomidor barglari sarg'ayib, qora dog'lar paydo bo'ldi"])
+
+
 class ConversationOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
