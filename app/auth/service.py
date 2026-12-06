@@ -14,6 +14,7 @@ from datetime import datetime, timedelta, timezone
 from fastapi.concurrency import run_in_threadpool
 
 from app.auth.passwords import hash_password, needs_rehash, password_problem, verify_dummy, verify_password
+from app.auth.throttle import Locked, Rule, Throttler, retry_text
 from app.auth.tokens import (
     MIN_SECRET_LENGTH,
     InvalidToken,
@@ -23,6 +24,7 @@ from app.auth.tokens import (
     new_refresh_token,
 )
 from app.db.models import RefreshToken, User
+from app.repositories.throttle_repo import ThrottleRepository
 from app.repositories.token_repo import RefreshTokenRepository
 from app.repositories.user_repo import UserRepository, UsernameTaken
 
@@ -43,10 +45,18 @@ class AuthError(Exception):
     clear_cookie=True — javob bilan birga refresh cookie ham o'chiriladi (yaroqsiz token qolmasin).
     """
 
-    def __init__(self, status_code: int, code: str, message: str, clear_cookie: bool = False):
+    def __init__(self, status_code: int, code: str, message: str, clear_cookie: bool = False,
+                 retry_after: int | None = None):
         self.status_code, self.code, self.message = status_code, code, message
         self.clear_cookie = clear_cookie
+        self.retry_after = retry_after          # 429 da: necha soniyadan keyin (Retry-After sarlavhasi)
         super().__init__(message)
+
+
+def too_many(locked: Locked, what: str = "urinish") -> AuthError:
+    return AuthError(429, "too_many_attempts",
+                     f"Juda ko'p {what}. {retry_text(locked.retry_after)}dan keyin qayta urining.",
+                     retry_after=locked.retry_after)
 
 
 def normalize_username(username: str) -> str:
@@ -72,8 +82,16 @@ class LoginResult:
     refresh_expires_in: int
 
 
+@dataclass(frozen=True)
+class Limits:
+    login: Rule = Rule("login", 10, timedelta(hours=24), timedelta(hours=24))
+    login_ip: Rule = Rule("login_ip", 100, timedelta(hours=1), timedelta(hours=1))
+    register_ip: Rule = Rule("register_ip", 10, timedelta(hours=1), timedelta(hours=1))
+
+
 class AuthService:
-    def __init__(self, jwt_secret: str, access_minutes: int = 15, refresh_days: int = 3):
+    def __init__(self, jwt_secret: str, access_minutes: int = 15, refresh_days: int = 3,
+                 limits: Limits | None = None):
         if len(jwt_secret) < MIN_SECRET_LENGTH:
             raise RuntimeError(
                 f"AIFM_JWT_SECRET .env da yo'q yoki juda qisqa (kamida {MIN_SECRET_LENGTH} belgi). Yarating:\n"
@@ -82,10 +100,16 @@ class AuthService:
         self.jwt_secret = jwt_secret
         self.access_minutes = access_minutes
         self.refresh_days = refresh_days
+        self.limits = limits or Limits()
 
     # ───────────── ro'yxatdan o'tish ─────────────
 
-    async def register(self, repo: UserRepository, username: str, password: str) -> User:
+    async def register(self, repo: UserRepository, username: str, password: str,
+                       throttle: ThrottleRepository | None = None, ip: str = "unknown") -> User:
+        rule = self.limits.register_ip
+        key = rule.key(ip)
+        if throttle and (locked := await Throttler(throttle).locked(rule, key, _now())):
+            raise too_many(locked, "ro'yxatdan o'tish")
         username = normalize_username(username)
         if problem := username_problem(username):
             raise AuthError(422, "invalid_username", problem)
@@ -97,25 +121,57 @@ class AuthService:
         # argon2 ~50 ms CPU — event loop'ni to'smasligi uchun alohida thread'da
         password_hash = await run_in_threadpool(hash_password, password)
         try:
-            return await repo.add(User(username=username, password_hash=password_hash))
+            user = await repo.add(User(username=username, password_hash=password_hash))
         except UsernameTaken:            # tekshiruvdan keyin, bir vaqtda kimdir egallab oldi
             raise AuthError(409, "username_taken", "Bu username band. Boshqasini tanlang.") from None
+        if throttle:                     # faqat MUVAFFAQIYATLI ochilgan hisoblar sanaladi
+            await Throttler(throttle).hit(rule, key, _now())
+            await throttle.session.commit()
+        return user
 
     # ───────────── login ─────────────
 
     async def login(self, users: UserRepository, tokens: RefreshTokenRepository,
-                    username: str, password: str) -> LoginResult:
-        user = await users.get_by_username(normalize_username(username))
+                    username: str, password: str,
+                    throttle: ThrottleRepository | None = None, ip: str = "unknown") -> LoginResult:
+        username = normalize_username(username)
+        throttler = Throttler(throttle) if throttle else None
+        user_key = self.limits.login.key(username, f"ip:{ip}")
+        ip_key = self.limits.login_ip.key(ip)
+
+        # 1. Qulf bormi? — parolni hash qilishdan OLDIN (bloklangan hujumchi CPU'ni ham band qilmasin)
+        if throttler:
+            for rule, key in ((self.limits.login, user_key), (self.limits.login_ip, ip_key)):
+                if locked := await throttler.locked(rule, key, _now()):
+                    raise too_many(locked)
+
+        # 2. Parol tekshiruvi
+        user = await users.get_by_username(username)
         if user is None:
             # Parol baribir "tekshiriladi" — javob vaqti bo'yicha username borligini bilib bo'lmasin
             await run_in_threadpool(verify_dummy, password)
-            raise AuthError(401, "invalid_credentials", BAD_CREDENTIALS)
-        if not await run_in_threadpool(verify_password, user.password_hash, password):
-            # "user yo'q" va "parol xato" — BIR XIL javob (qaysi biri ekanini aytmaymiz)
+            ok = False
+        else:
+            ok = await run_in_threadpool(verify_password, user.password_hash, password)
+
+        if not ok:
+            # "user yo'q" va "parol xato" — BIR XIL javob va BIR XIL hisob (qaysi biri ekanini aytmaymiz)
+            if throttler:
+                left, locked = await throttler.hit(self.limits.login, user_key, _now())
+                _, ip_locked = await throttler.hit(self.limits.login_ip, ip_key, _now())
+                await throttle.session.commit()
+                if locked or ip_locked:
+                    raise too_many(locked or ip_locked)
+                if left <= 3:
+                    raise AuthError(401, "invalid_credentials",
+                                    f"{BAD_CREDENTIALS} Yana {left} ta urinish qoldi, keyin "
+                                    f"{retry_text(int(self.limits.login.lock.total_seconds()))}ga bloklanadi.")
             raise AuthError(401, "invalid_credentials", BAD_CREDENTIALS)
         if not user.is_active:
             raise AuthError(403, "user_blocked", "Hisobingiz bloklangan. Administratorga murojaat qiling.")
 
+        if throttler:
+            await throttler.reset(user_key)         # to'g'ri parol — shu hisob+IP hisobi nolga
         if needs_rehash(user.password_hash):        # argon2 sozlamalari kuchaytirilgan bo'lsa
             user.password_hash = await run_in_threadpool(hash_password, password)
         now = datetime.now(timezone.utc)
@@ -205,6 +261,10 @@ class AuthService:
         if user is None or not user.is_active:      # o'chirilgan yoki bloklangan — token kuchini yo'qotadi
             raise AuthError(401, "invalid_token", "Sessiya tugagan yoki token yaroqsiz. Qayta kiring.")
         return user
+
+
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
 
 
 def _utc(dt: datetime) -> datetime:

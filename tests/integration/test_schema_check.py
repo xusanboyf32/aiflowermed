@@ -49,7 +49,8 @@ def test_app_refuses_to_start_on_outdated_database(make_app, db_url):
         with TestClient(make_app()):
             pass
     assert "alembic upgrade head" in str(e.value)
-    assert "0003" in str(e.value) and "0004" in str(e.value)
+    [head] = code_heads()                                 # oxirgi migratsiya qaysi bo'lsa ham
+    assert "0003" in str(e.value) and head in str(e.value)
 
 
 def test_app_refuses_to_start_on_empty_database(make_app):

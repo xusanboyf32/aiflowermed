@@ -9,6 +9,7 @@ Hujjat (Swagger):
 
 import logging
 from contextlib import asynccontextmanager
+from datetime import timedelta
 
 from fastapi import FastAPI, Request
 from fastapi.openapi.utils import get_openapi
@@ -16,9 +17,10 @@ from fastapi.openapi.utils import get_openapi
 from app.ai.vision.classifier import LeafClassifier
 from app.api.errors import error
 from app.api.v1.auth import router as auth_router
-from app.auth.cookies import clear_refresh_cookie
-from app.auth.service import AuthError, AuthService
 from app.api.v1.diagnoses import router as diagnoses_router
+from app.auth.cookies import clear_refresh_cookie
+from app.auth.service import AuthError, AuthService, Limits
+from app.auth.throttle import Rule
 from app.core.config import Settings, get_settings
 from app.db.schema_check import ensure_schema_is_current
 from app.db.session import make_engine, make_session_factory
@@ -55,8 +57,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         # JWT kaliti bo'lmasa — darhol to'xtaymiz (fail fast), aniq ko'rsatma bilan
+        lock = timedelta(hours=settings.login_lock_hours)
+        ip_lock = timedelta(minutes=settings.login_ip_lock_minutes)
+        limits = Limits(
+            login=Rule("login", settings.login_max_failures, lock, lock),
+            login_ip=Rule("login_ip", settings.login_ip_max_failures, ip_lock, ip_lock),
+            register_ip=Rule("register_ip", settings.register_ip_max_per_hour, timedelta(hours=1),
+                             timedelta(hours=1)),
+        )
         app.state.auth_service = AuthService(settings.jwt_secret, settings.access_token_minutes,
-                                             settings.refresh_token_days)
+                                             settings.refresh_token_days, limits)
         # Ilova ishga tushganda — model BIR MARTA xotiraga yuklanadi (~0.5 s).
         # Har so'rovda yuklansa, har bir javob sekin bo'lardi.
         classifier = LeafClassifier(settings.model_passport, min_confidence=settings.min_confidence,
@@ -102,6 +112,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         response = error(e.status_code, e.code, e.message, script=script)
         if e.status_code == 401:
             response.headers["WWW-Authenticate"] = "Bearer"     # HTTP standarti talab qiladi
+        if e.retry_after is not None:                           # 429: brauzer/frontend qachon urinishni biladi
+            response.headers["Retry-After"] = str(e.retry_after)
         if e.clear_cookie:                                      # yaroqsiz refresh cookie brauzerda qolmasin
             clear_refresh_cookie(response, settings.cookie_secure)
         return response

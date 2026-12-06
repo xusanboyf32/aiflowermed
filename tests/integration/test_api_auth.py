@@ -523,3 +523,122 @@ def test_logout_during_refresh_leaves_no_live_session(db_url):
     for _ in range(5):                                  # poyga har safar ham chiqavermaydi — bir necha marta
         assert asyncio.run(_go()) == []
         _run_on_db(db_url, lambda c: (Base.metadata.drop_all(c), Base.metadata.create_all(c)))
+
+
+# ───────────────────────── urinishlarni cheklash ─────────────────────────
+
+@pytest.fixture
+def strict(make_client):
+    """Testda 10 ta emas, 3 ta xato bilan qulf (tezroq)."""
+    with make_client(login_max_failures=3, register_ip_max_per_hour=2) as c:
+        assert c.post(REGISTER, json=GOOD).status_code == 201
+        yield c
+
+
+WRONG = {**GOOD, "password": "xato-parol-123"}
+
+
+def test_warns_before_lock(strict):
+    r = strict.post(LOGIN, json=WRONG)
+    assert r.status_code == 401
+    assert "Yana 2 ta urinish qoldi" in r.json()["message"]
+
+
+def test_locks_after_max_failures(strict):
+    strict.post(LOGIN, json=WRONG)
+    strict.post(LOGIN, json=WRONG)
+    r = strict.post(LOGIN, json=WRONG)                                 # 3-xato — qulf
+    assert r.status_code == 429
+    assert r.json()["code"] == "too_many_attempts"
+    assert "24 soat" in r.json()["message"]
+    assert r.headers["retry-after"] == str(24 * 3600)
+
+    r = strict.post(LOGIN, json=GOOD)                                  # TO'G'RI parol ham o'tmaydi
+    assert r.status_code == 429
+    assert rows(strict, RefreshToken) == []
+
+
+def test_unknown_user_is_counted_the_same(strict):
+    """Mavjud bo'lmagan username ham xuddi shunday qulflanadi — farqidan foydalanib bo'lmaydi."""
+    ghost = {"username": "yoq_odam", "password": "xato-parol-123"}
+    assert "Yana 2 ta" in strict.post(LOGIN, json=ghost).json()["message"]
+    strict.post(LOGIN, json=ghost)
+    assert strict.post(LOGIN, json=ghost).status_code == 429
+
+
+def test_success_resets_counter(strict):
+    strict.post(LOGIN, json=WRONG)
+    strict.post(LOGIN, json=WRONG)
+    assert strict.post(LOGIN, json=GOOD).status_code == 200            # to'g'ri — hisob nolga
+    strict.post(LOGIN, json=WRONG)
+    assert strict.post(LOGIN, json=WRONG).status_code == 401           # hali qulf emas
+
+
+def test_lock_opens_after_it_expires(strict):
+    from datetime import datetime, timedelta, timezone
+
+    from app.db.models import LoginThrottle
+    for _ in range(3):
+        strict.post(LOGIN, json=WRONG)
+
+    async def _expire():                                              # "24 soat o'tdi"
+        async with strict.app.state.session_factory() as s:
+            for t in (await s.execute(select(LoginThrottle))).scalars():
+                t.locked_until = datetime.now(timezone.utc) - timedelta(seconds=1)
+            await s.commit()
+    strict.portal.call(_expire)
+    assert strict.post(LOGIN, json=GOOD).status_code == 200
+
+
+def test_lock_is_per_ip_so_owner_can_still_login(db_url):
+    """Hujumchi (1-IP) rustamni bloklaydi — haqiqiy rustam (2-IP) bemalol kiradi."""
+    from app.auth.service import AuthError, AuthService, Limits
+    from app.auth.throttle import Rule
+    from app.repositories.throttle_repo import ThrottleRepository
+    from app.repositories.token_repo import RefreshTokenRepository
+    from app.repositories.user_repo import UserRepository
+    from datetime import timedelta
+
+    day = timedelta(hours=24)
+    service = AuthService("s" * 48, limits=Limits(login=Rule("login", 3, day, day)))
+
+    async def _go():
+        engine = make_engine(db_url)
+        factory = make_session_factory(engine)
+
+        async def login(password, ip):
+            async with factory() as s:
+                try:
+                    await service.login(UserRepository(s), RefreshTokenRepository(s), "rustam", password,
+                                        ThrottleRepository(s), ip)
+                    return 200
+                except AuthError as e:
+                    return e.status_code
+
+        async with factory() as s:
+            await service.register(UserRepository(s), "rustam", "kuchli-parol-1")
+        attacker = [await login("xato-parol-123", "6.6.6.6") for _ in range(3)]
+        after = await login("kuchli-parol-1", "6.6.6.6")
+        owner = await login("kuchli-parol-1", "10.0.0.7")
+        await engine.dispose()
+        return attacker, after, owner
+
+    attacker, after, owner = asyncio.run(_go())
+    assert attacker == [401, 401, 429]
+    assert after == 429                                               # hujumchi IP'si — qulf
+    assert owner == 200                                               # egasi — kiradi
+
+
+def test_register_is_limited_per_ip(strict):
+    """strict allaqachon 1 ta hisob ochgan; limit — 2."""
+    assert strict.post(REGISTER, json={**GOOD, "username": "vali"}).status_code == 201
+    r = strict.post(REGISTER, json={**GOOD, "username": "gani"})
+    assert r.status_code == 429
+    assert "ro'yxatdan o'tish" in r.json()["message"]
+
+
+def test_failed_register_is_not_counted(make_client):
+    with make_client(register_ip_max_per_hour=2) as c:
+        for _ in range(5):
+            assert c.post(REGISTER, json={**GOOD, "password": "qisqa"}).status_code == 422
+        assert c.post(REGISTER, json=GOOD).status_code == 201

@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.auth.service import AuthService
 from app.db.models import User
 from app.repositories.diagnosis_repo import DiagnosisRepository
+from app.repositories.throttle_repo import ThrottleRepository
 from app.repositories.token_repo import RefreshTokenRepository
 from app.repositories.user_repo import UserRepository
 from app.services.diagnosis_service import DiagnosisService
@@ -40,6 +41,19 @@ def get_user_repo(session: AsyncSession = Depends(get_session)) -> UserRepositor
 
 def get_token_repo(session: AsyncSession = Depends(get_session)) -> RefreshTokenRepository:
     return RefreshTokenRepository(session)
+
+
+def get_throttle_repo(session: AsyncSession = Depends(get_session)) -> ThrottleRepository:
+    return ThrottleRepository(session)
+
+
+def client_ip(request: Request) -> str:
+    """
+    So'rov qaysi IP'dan kelgani. Hozir — to'g'ridan-to'g'ri ulanish manzili.
+    Serverda nginx orqasida turganda uvicorn'ni --proxy-headers bilan ishga tushirish kerak,
+    aks holda hamma so'rov nginx IP'sidan (127.0.0.1) kelgandek ko'rinadi (deploy bosqichida).
+    """
+    return request.client.host if request.client else "unknown"
 
 
 def get_auth_service(request: Request) -> AuthService:
