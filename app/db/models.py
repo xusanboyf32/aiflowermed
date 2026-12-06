@@ -131,6 +131,8 @@ class User(Base):
 
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Parol o'zgargan vaqt. Bundan OLDIN berilgan access tokenlar yaroqsiz (o'g'irlangan bo'lsa ham)
+    password_changed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class RefreshToken(Base):

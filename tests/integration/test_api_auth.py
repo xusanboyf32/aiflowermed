@@ -642,3 +642,131 @@ def test_failed_register_is_not_counted(make_client):
         for _ in range(5):
             assert c.post(REGISTER, json={**GOOD, "password": "qisqa"}).status_code == 422
         assert c.post(REGISTER, json=GOOD).status_code == 201
+
+
+# ───────────────────────── profil ─────────────────────────
+
+@pytest.fixture
+def auth(logged_in):
+    """(client, Authorization sarlavhasi) — login qilingan foydalanuvchi."""
+    token = logged_in.post(REFRESH).json()["access_token"]
+    return logged_in, bearer(token)
+
+
+def test_update_profile(auth):
+    c, h = auth
+    r = c.patch(ME, headers=h, json={"first_name": " Ro‘zimurod ", "phone": "90 123 45 67"})
+    assert r.status_code == 200
+    assert r.json()["first_name"] == "Ro'zimurod"
+    assert r.json()["phone"] == "+998901234567"
+    assert c.get(ME, headers=h).json()["phone"] == "+998901234567"             # bazada saqlandi
+
+
+def test_patch_changes_only_sent_fields(auth):
+    c, h = auth
+    c.patch(ME, headers=h, json={"first_name": "Rustam", "last_name": "Karimov"})
+    r = c.patch(ME, headers=h, json={"phone": "+998 90 123 45 67"})
+    assert (r.json()["first_name"], r.json()["last_name"]) == ("Rustam", "Karimov")   # tegilmadi
+
+
+def test_null_or_empty_clears_field(auth):
+    c, h = auth
+    c.patch(ME, headers=h, json={"first_name": "Rustam", "phone": "901234567"})
+    r = c.patch(ME, headers=h, json={"first_name": None, "phone": ""})
+    assert r.json()["first_name"] is None and r.json()["phone"] is None
+
+
+def test_invalid_profile_saves_nothing(auth):
+    """Bitta maydon xato bo'lsa — to'g'ri maydon ham saqlanmaydi (yarim o'zgarish bo'lmaydi)."""
+    c, h = auth
+    r = c.patch(ME, headers=h, json={"first_name": "Rustam", "phone": "+7 912 345 67 89"})
+    assert r.status_code == 422
+    assert r.json()["code"] == "invalid_profile"
+    assert "O'zbekiston" in r.json()["message"]
+    assert c.get(ME, headers=h).json()["first_name"] is None
+
+
+def test_profile_needs_login(client):
+    assert client.patch(ME, json={"first_name": "Rustam"}).status_code == 401
+
+
+# ───────────────────────── parolni o'zgartirish ─────────────────────────
+
+CHANGE = "/api/v1/auth/change-password"
+NEW = "yangi-parol-2026"
+
+
+def test_change_password(auth):
+    c, h = auth
+    r = c.post(CHANGE, headers=h, json={"old_password": GOOD["password"], "new_password": NEW})
+    assert r.status_code == 200
+    new_token = r.json()["access_token"]
+    assert c.get(ME, headers=bearer(new_token)).status_code == 200            # yangi token ishlaydi
+
+    c.cookies.clear()
+    assert c.post(LOGIN, json=GOOD).status_code == 401                         # eski parol — yo'q
+    assert c.post(LOGIN, json={**GOOD, "password": NEW}).status_code == 200    # yangi parol — bor
+
+
+def test_stolen_access_token_dies_immediately(auth):
+    """
+    Hujumchida eski access token bor (15 daqiqa amal qiladi). Egasi parolni o'zgartirdi —
+    hujumchining tokeni 15 daqiqa kutmasdan, DARHOL ishlamay qoladi.
+    """
+    from datetime import datetime, timedelta, timezone
+    c, h = auth
+    user_id = users_in_db(c)[0].id
+    stolen = create_access_token(user_id, c.app.state.auth_service.jwt_secret, 15,
+                                 now=datetime.now(timezone.utc) - timedelta(seconds=5))
+    assert c.get(ME, headers=bearer(stolen)).status_code == 200
+
+    c.post(CHANGE, headers=h, json={"old_password": GOOD["password"], "new_password": NEW})
+    r = c.get(ME, headers=bearer(stolen))
+    assert r.status_code == 401
+    assert "Parol o'zgartirilgan" in r.json()["message"]
+
+
+def test_other_devices_are_logged_out_current_stays(registered):
+    registered.post(LOGIN, json=GOOD)
+    other_device = registered.cookies["aifm_refresh"]
+    registered.cookies.clear()
+    r = registered.post(LOGIN, json=GOOD)
+    this_device = registered.cookies["aifm_refresh"]
+
+    registered.post(CHANGE, headers=bearer(r.json()["access_token"]),
+                    json={"old_password": GOOD["password"], "new_password": NEW})
+
+    send_cookie(registered, other_device)
+    assert registered.post(REFRESH).status_code == 401                        # boshqa qurilma — chiqdi
+    send_cookie(registered, this_device)
+    assert registered.post(REFRESH).status_code == 200                        # shu qurilma — davom etadi
+
+
+def test_wrong_old_password(auth):
+    c, h = auth
+    r = c.post(CHANGE, headers=h, json={"old_password": "xato-parol-123", "new_password": NEW})
+    assert r.status_code == 400                                               # 401 emas — token to'g'ri
+    assert r.json()["code"] == "wrong_password"
+
+
+@pytest.mark.parametrize("new,message", [
+    (GOOD["password"], "farq qilsin"),
+    ("password123", "keng tarqalgan"),
+    ("qisqa1", "kamida 8"),
+])
+def test_new_password_rules(auth, new, message):
+    c, h = auth
+    r = c.post(CHANGE, headers=h, json={"old_password": GOOD["password"], "new_password": new})
+    assert r.status_code == 422
+    assert message in r.json()["message"]
+
+
+def test_wrong_old_password_counts_toward_lock(make_client):
+    """Tokenni o'g'irlagan odam eski parolni terib topa olmasin — xatolar login limitiga qo'shiladi."""
+    with make_client(login_max_failures=3) as c:
+        c.post(REGISTER, json=GOOD)
+        h = bearer(c.post(LOGIN, json=GOOD).json()["access_token"])
+        codes = [c.post(CHANGE, headers=h, json={"old_password": "xato-parol-123", "new_password": NEW})
+                 .status_code for _ in range(3)]
+        assert codes == [400, 400, 429]
+        assert c.post(LOGIN, json=GOOD).status_code == 429                    # login ham yopildi

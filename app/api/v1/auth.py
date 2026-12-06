@@ -4,6 +4,8 @@ POST /api/v1/auth/login    — kirish: access token (javobda) + refresh token (h
 POST /api/v1/auth/refresh  — yangi access token (cookie'dagi refresh token bilan; rotation)
 POST /api/v1/auth/logout   — chiqish: shu qurilmadagi sessiya bekor, cookie o'chiriladi
 GET  /api/v1/auth/me       — joriy foydalanuvchi (Authorization: Bearer <access token>)
+PATCH /api/v1/auth/me      — profil: ism, familiya, telefon (faqat yuborilgan maydonlar)
+POST /api/v1/auth/change-password — parolni o'zgartirish (boshqa qurilmalar chiqarib yuboriladi)
 
 Xatolar (AuthError) main.py dagi umumiy handler orqali {code, message} ko'rinishida qaytadi.
 """
@@ -19,7 +21,14 @@ from app.api.deps import (
     get_user_repo,
 )
 from app.auth.cookies import REFRESH_COOKIE, clear_refresh_cookie, set_refresh_cookie
-from app.auth.schemas import LoginRequest, RegisterRequest, TokenResponse, UserOut
+from app.auth.schemas import (
+    ChangePasswordRequest,
+    LoginRequest,
+    ProfileUpdate,
+    RegisterRequest,
+    TokenResponse,
+    UserOut,
+)
 from app.auth.service import AuthService, LoginResult
 from app.core.config import Settings, get_settings
 from app.db.models import User
@@ -91,3 +100,31 @@ async def logout(refresh_token: str | None = RefreshCookie,
             summary="Joriy foydalanuvchi")
 async def me(user: User = Depends(get_current_user)):
     return UserOut.model_validate(user)
+
+
+@router.patch("/me", response_model=UserOut,
+              responses={401: {"model": ErrorResponse}, 422: {"model": ErrorResponse}},
+              summary="Profilni o'zgartirish")
+async def update_me(body: ProfileUpdate, user: User = Depends(get_current_user),
+                    users: UserRepository = Depends(get_user_repo),
+                    service: AuthService = Depends(get_auth_service)):
+    # exclude_unset — faqat mijoz haqiqatan YUBORGAN maydonlar (yuborilmagani o'zgarmaydi)
+    return UserOut.model_validate(await service.update_profile(users, user, body.model_dump(exclude_unset=True)))
+
+
+@router.post("/change-password", response_model=TokenResponse,
+             responses={400: {"model": ErrorResponse}, 401: {"model": ErrorResponse},
+                        422: {"model": ErrorResponse}, 429: {"model": ErrorResponse}},
+             summary="Parolni o'zgartirish")
+async def change_password(body: ChangePasswordRequest, request: Request,
+                          refresh_token: str | None = RefreshCookie,
+                          user: User = Depends(get_current_user),
+                          users: UserRepository = Depends(get_user_repo),
+                          tokens: RefreshTokenRepository = Depends(get_token_repo),
+                          throttle: ThrottleRepository = Depends(get_throttle_repo),
+                          service: AuthService = Depends(get_auth_service)):
+    result = await service.change_password(users, tokens, user, body.old_password, body.new_password,
+                                           refresh_token, throttle, client_ip(request))
+    # Joriy qurilma: refresh cookie o'sha (sessiya davom etadi), access token — yangi
+    return TokenResponse(access_token=result.access_token, expires_in=result.access_expires_in,
+                         user=UserOut.model_validate(result.user))
