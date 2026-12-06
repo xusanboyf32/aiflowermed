@@ -1,0 +1,75 @@
+"""
+Suhbatlar (hamma endpoint login talab qiladi — Authorization: Bearer <access token>):
+
+POST   /api/v1/conversations                    — yangi suhbat
+GET    /api/v1/conversations?cursor=&limit=     — mening suhbatlarim (oxirgisi birinchi)
+GET    /api/v1/conversations/{id}               — suhbat + oxirgi xabarlar
+GET    /api/v1/conversations/{id}/messages      — eskiroq xabarlar (cursor bilan)
+PATCH  /api/v1/conversations/{id}               — nomini o'zgartirish
+DELETE /api/v1/conversations/{id}               — bazadan butunlay o'chirish
+"""
+
+import uuid
+
+from fastapi import APIRouter, Depends, Query, Response
+
+from app.api.deps import get_conversation_repo, get_current_user
+from app.chat.schemas import (
+    ConversationCreate,
+    ConversationDetail,
+    ConversationOut,
+    ConversationRename,
+    ConversationsPage,
+    MessagesPage,
+)
+from app.chat.service import ChatService
+from app.db.models import User
+from app.domain.schemas import ErrorResponse
+from app.repositories.conversation_repo import ConversationRepository
+
+router = APIRouter(prefix="/conversations", tags=["chat"],
+                   responses={401: {"model": ErrorResponse}, 404: {"model": ErrorResponse}})
+service = ChatService()
+
+CursorParam = Query(None, description="Oldingi javobdagi next_cursor. Birinchi sahifa uchun bo'sh")
+
+
+@router.post("", response_model=ConversationOut, status_code=201, summary="Yangi suhbat")
+async def create(body: ConversationCreate, user: User = Depends(get_current_user),
+                 repo: ConversationRepository = Depends(get_conversation_repo)):
+    return ConversationOut.model_validate(await service.create(repo, user, body.title))
+
+
+@router.get("", response_model=ConversationsPage, summary="Mening suhbatlarim")
+async def list_conversations(cursor: str | None = CursorParam, limit: int = Query(20, ge=1, le=50),
+                             user: User = Depends(get_current_user),
+                             repo: ConversationRepository = Depends(get_conversation_repo)):
+    return await service.list(repo, user, limit, cursor)
+
+
+@router.get("/{conversation_id}", response_model=ConversationDetail, summary="Suhbat va oxirgi xabarlar")
+async def get_conversation(conversation_id: uuid.UUID, limit: int = Query(30, ge=1, le=100),
+                           user: User = Depends(get_current_user),
+                           repo: ConversationRepository = Depends(get_conversation_repo)):
+    return await service.detail(repo, user, conversation_id, limit)
+
+
+@router.get("/{conversation_id}/messages", response_model=MessagesPage, summary="Eskiroq xabarlar")
+async def get_messages(conversation_id: uuid.UUID, cursor: str | None = CursorParam,
+                       limit: int = Query(30, ge=1, le=100), user: User = Depends(get_current_user),
+                       repo: ConversationRepository = Depends(get_conversation_repo)):
+    conv = await service.get(repo, user, conversation_id)
+    return await service.messages(repo, conv, limit, cursor)
+
+
+@router.patch("/{conversation_id}", response_model=ConversationOut, summary="Nomini o'zgartirish")
+async def rename(conversation_id: uuid.UUID, body: ConversationRename, user: User = Depends(get_current_user),
+                 repo: ConversationRepository = Depends(get_conversation_repo)):
+    return ConversationOut.model_validate(await service.rename(repo, user, conversation_id, body.title))
+
+
+@router.delete("/{conversation_id}", status_code=204, summary="O'chirish (butunlay)")
+async def delete(conversation_id: uuid.UUID, user: User = Depends(get_current_user),
+                 repo: ConversationRepository = Depends(get_conversation_repo)):
+    await service.delete(repo, user, conversation_id)
+    return Response(status_code=204)

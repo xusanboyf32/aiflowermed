@@ -17,6 +17,7 @@ from app.db.models import RefreshToken, User  # noqa: E402
 from app.db.session import make_engine, make_session_factory  # noqa: E402
 from app.main import create_app  # noqa: E402
 from tests.helpers.tiny_model import make_model_dir  # noqa: E402
+from tests.integration.conftest import _run_on_db  # noqa: E402
 
 REGISTER = "/api/v1/auth/register"
 LOGIN = "/api/v1/auth/login"
@@ -24,42 +25,6 @@ REFRESH = "/api/v1/auth/refresh"
 LOGOUT = "/api/v1/auth/logout"
 ME = "/api/v1/auth/me"
 GOOD = {"username": "ali_2026", "password": "kuchli-parol-1"}
-
-
-def _run_on_db(url: str, fn) -> None:
-    async def _go():
-        engine = make_engine(url)
-        async with engine.begin() as conn:
-            await conn.run_sync(fn)
-        await engine.dispose()
-    asyncio.run(_go())
-
-
-@pytest.fixture
-def db_url(tmp_path):
-    url = os.environ.get("AIFM_TEST_DATABASE_URL") or f"sqlite+aiosqlite:///{tmp_path / 'auth.db'}"
-    _run_on_db(url, lambda c: (Base.metadata.drop_all(c), Base.metadata.create_all(c)))
-    yield url
-    _run_on_db(url, Base.metadata.drop_all)
-
-
-@pytest.fixture
-def make_client(tmp_path, db_url):
-    passport = make_model_dir(tmp_path, ("tomato_late_blight", "tomato_healthy"))
-
-    def _make(**overrides):
-        # TestClient http:// orqali ishlaydi — Secure cookie'ni qaytarib yubormaydi, shuning uchun false
-        overrides.setdefault("cookie_secure", False)
-        settings = Settings(_env_file=None, model_passport=str(passport), database_url_override=db_url,
-                            storage_dir=str(tmp_path / "storage"), **overrides)
-        return TestClient(create_app(settings))
-    return _make
-
-
-@pytest.fixture
-def client(make_client):
-    with make_client() as c:
-        yield c
 
 
 def rows(client, model) -> list:
@@ -114,10 +79,9 @@ def test_username_taken_ignores_case(client):
 
 @pytest.mark.parametrize("payload,code", [
     ({**GOOD, "username": "al"}, "invalid_username"),
-    ({**GOOD, "username": "ali-vali"}, "invalid_username"),
+    ({**GOOD, "username": "a" * 33}, "invalid_username"),
     ({**GOOD, "password": "qisqa1"}, "weak_password"),
-    ({**GOOD, "password": "12345678901"}, "weak_password"),
-    ({**GOOD, "password": "ali_2026_parol"}, "weak_password"),        # ichida username
+    ({**GOOD, "password": "aaaaaaaa"}, "weak_password"),              # bir xil belgi
 ])
 def test_rules(client, payload, code):
     r = client.post(REGISTER, json=payload)
@@ -751,7 +715,7 @@ def test_wrong_old_password(auth):
 
 @pytest.mark.parametrize("new,message", [
     (GOOD["password"], "farq qilsin"),
-    ("password123", "keng tarqalgan"),
+    ("bbbbbbbbbb", "bir xil belgi"),
     ("qisqa1", "kamida 8"),
 ])
 def test_new_password_rules(auth, new, message):
@@ -770,3 +734,17 @@ def test_wrong_old_password_counts_toward_lock(make_client):
                  .status_code for _ in range(3)]
         assert codes == [400, 400, 429]
         assert c.post(LOGIN, json=GOOD).status_code == 429                    # login ham yopildi
+
+
+
+@pytest.mark.parametrize("username,password", [
+    ("ali-vali", "12345678"),          # kelishuv: istalgan username va oddiy parol
+    ("Алишер", "password123"),
+    ("ali.2026", "ali.2026-parol"),
+])
+def test_relaxed_rules_are_accepted(client, username, password):
+    r = client.post(REGISTER, json={"username": username, "password": password})
+    assert r.status_code == 201
+    assert client.post(LOGIN, json={"username": username, "password": password}).status_code == 200
+    [user] = [u for u in users_in_db(client) if u.username == username.strip().lower()]
+    assert user.password_hash.startswith("$argon2id$") and password not in user.password_hash   # hash

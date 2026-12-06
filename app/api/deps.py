@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.service import AuthService
 from app.db.models import User
+from app.repositories.conversation_repo import ConversationRepository
 from app.repositories.diagnosis_repo import DiagnosisRepository
 from app.repositories.throttle_repo import ThrottleRepository
 from app.repositories.token_repo import RefreshTokenRepository
@@ -41,6 +42,10 @@ def get_user_repo(session: AsyncSession = Depends(get_session)) -> UserRepositor
 
 def get_token_repo(session: AsyncSession = Depends(get_session)) -> RefreshTokenRepository:
     return RefreshTokenRepository(session)
+
+
+def get_conversation_repo(session: AsyncSession = Depends(get_session)) -> ConversationRepository:
+    return ConversationRepository(session)
 
 
 def get_throttle_repo(session: AsyncSession = Depends(get_session)) -> ThrottleRepository:

@@ -6,7 +6,6 @@ Router faqat HTTP bilan ishlaydi (cookie, status kod); qoidalar va qarorlar shu 
 
 from __future__ import annotations
 
-import re
 import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -24,13 +23,13 @@ from app.auth.tokens import (
     hash_refresh_token,
     new_refresh_token,
 )
+from app.core.errors import AppError
 from app.db.models import RefreshToken, User
 from app.repositories.throttle_repo import ThrottleRepository
 from app.repositories.token_repo import RefreshTokenRepository
 from app.repositories.user_repo import UserRepository, UsernameTaken
 
-USERNAME_MIN, USERNAME_MAX = 3, 32
-_USERNAME = re.compile(r"^[a-z][a-z0-9_]*$")
+USERNAME_MIN, USERNAME_MAX = 3, 32         # 32 — bazadagi ustun hajmi (users.username String(32))
 
 BAD_CREDENTIALS = "Username yoki parol noto'g'ri."
 SESSION_ENDED = "Sessiya tugagan. Qayta kiring."
@@ -40,18 +39,8 @@ SESSION_ENDED = "Sessiya tugagan. Qayta kiring."
 REUSE_GRACE_SECONDS = 30
 
 
-class AuthError(Exception):
-    """
-    Mijozga ko'rsatiladigan xato: HTTP status, kod va o'zbekcha xabar.
-    clear_cookie=True — javob bilan birga refresh cookie ham o'chiriladi (yaroqsiz token qolmasin).
-    """
-
-    def __init__(self, status_code: int, code: str, message: str, clear_cookie: bool = False,
-                 retry_after: int | None = None):
-        self.status_code, self.code, self.message = status_code, code, message
-        self.clear_cookie = clear_cookie
-        self.retry_after = retry_after          # 429 da: necha soniyadan keyin (Retry-After sarlavhasi)
-        super().__init__(message)
+class AuthError(AppError):
+    """Auth xatosi (AppError bilan bir xil — alohida nom faqat o'qishda aniqlik uchun)."""
 
 
 def too_many(locked: Locked, what: str = "urinish") -> AuthError:
@@ -67,10 +56,9 @@ def normalize_username(username: str) -> str:
 
 def username_problem(username: str) -> str | None:
     """Normallashtirilgan username uchun: mos bo'lsa None, aks holda sabab."""
+    # Kelishuv: istalgan belgilar (lotin, kirill, raqam, belgi). Faqat uzunlik cheklangan.
     if not USERNAME_MIN <= len(username) <= USERNAME_MAX:
         return f"Username {USERNAME_MIN}–{USERNAME_MAX} belgidan iborat bo'lsin."
-    if not _USERNAME.match(username):
-        return "Username lotin harfi bilan boshlansin va faqat lotin harflari, raqam va _ dan iborat bo'lsin."
     return None
 
 
@@ -114,7 +102,7 @@ class AuthService:
         username = normalize_username(username)
         if problem := username_problem(username):
             raise AuthError(422, "invalid_username", problem)
-        if problem := password_problem(password, username):
+        if problem := password_problem(password):
             raise AuthError(422, "weak_password", problem)
         if await repo.get_by_username(username):
             raise AuthError(409, "username_taken", "Bu username band. Boshqasini tanlang.")
@@ -293,7 +281,7 @@ class AuthService:
             raise AuthError(400, "wrong_password", "Joriy parol noto'g'ri.")
         if new_password == old_password:
             raise AuthError(422, "weak_password", "Yangi parol eskisidan farq qilsin.")
-        if problem := password_problem(new_password, user.username):
+        if problem := password_problem(new_password):
             raise AuthError(422, "weak_password", problem)
 
         now = _now()
