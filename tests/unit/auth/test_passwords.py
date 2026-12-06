@@ -6,6 +6,7 @@ import pytest
 
 from app.auth.passwords import (
     MAX_LENGTH,
+    common_passwords,
     hash_password,
     needs_rehash,
     password_problem,
@@ -70,3 +71,25 @@ def test_password_rules(password, username, problem):
 @pytest.mark.parametrize("password", ["kuchli-parol-1", "Pomidor2026!", "faqat harflar parol", "x" * MAX_LENGTH])
 def test_good_passwords(password):
     assert password_problem(password, "ali") is None
+
+
+@pytest.mark.parametrize("password", [
+    "password123", "qwerty123", "iloveyou", "sunshine1",      # dunyoda eng ko'p ishlatiladiganlar
+    "PASSWORD123", "Qwerty123",                               # katta harf yordam bermaydi
+    "parol123", "toshkent", "aiflowermed123", "pomidor123",   # mahalliy va saytga xos
+])
+def test_common_passwords_are_rejected(password):
+    assert "keng tarqalgan" in password_problem(password)
+
+
+def test_common_list_is_loaded_and_clean():
+    common = common_passwords()
+    assert len(common) > 30_000
+    assert all(8 <= len(p) <= 128 and p == p.lower() for p in common)
+    assert not any(p.startswith("#") for p in common)              # izoh qatorlari ro'yxatga kirmadi
+
+
+def test_passwords_used_in_tests_are_not_common():
+    """Testlardagi "yaxshi" parollar tasodifan ro'yxatda bo'lib qolmasin."""
+    for p in ["kuchli-parol-1", "kuchli-parol-2", "boshqa-parol-1", "Pomidor2026!", "faqat harflar parol"]:
+        assert p.lower() not in common_passwords()
