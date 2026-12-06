@@ -11,19 +11,14 @@ from fastapi import APIRouter, Depends, File, Query, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from app.api.deps import get_repo, get_service
 from app.api.errors import error
+from app.api.uploads import quality_error, read_images
 from app.core.config import Settings, get_settings
-from app.domain.schemas import (
-    DiagnosisResponse,
-    ErrorResponse,
-    ImageQualityOut,
-    QualityIssueOut,
-)
+from app.domain.schemas import DiagnosisResponse, ErrorResponse
 from app.i18n.localize import Script, localize_response
 from app.repositories.diagnosis_repo import DiagnosisNotFound, DiagnosisRepository
 from app.services.diagnosis_service import (
     DiagnosisService,
     ImageQualityError,
-    UploadedImage,
 )
 
 router = APIRouter(prefix="/diagnoses", tags=["diagnoses"])
@@ -50,28 +45,12 @@ async def create_diagnosis(
     settings: Settings = Depends(get_settings),
     script: Script = ScriptParam,
 ):
-    if len(files) > settings.max_images:
-        return error(422, "too_many_images", f"Ko'pi bilan {settings.max_images} ta rasm yuboring.",
-                     script=script)
-
-    max_bytes = int(settings.max_upload_mb * 1024 * 1024)
-    images = []
-    for f in files:
-        data = await f.read(max_bytes + 1)          # cheksiz o'qimaslik uchun chegara bilan
-        if len(data) > max_bytes:
-            return error(413, "file_too_large",
-                         f"{f.filename}: rasm {settings.max_upload_mb:g} MB dan katta.", script=script)
-        images.append(UploadedImage(filename=f.filename, data=data))
-
+    images = await read_images(files, settings)
     try:
         # Model CPU'ni band qiladi → alohida thread'da (event loop bloklanmasligi uchun)
         analysis = await run_in_threadpool(service.analyze, images)
     except ImageQualityError as e:
-        return error(422, "image_quality", "Rasm sifati yetarli emas. Ko'rsatmalarga qarab qayta oling.",
-                     [ImageQualityOut(index=i, filename=name,
-                                      issues=[QualityIssueOut(code=x.code.value, message=x.message)
-                                              for x in issues])
-                      for i, name, issues in e.problems], script=script)
+        return quality_error(e, script)
 
     diagnosis = await service.save(repo, analysis, images)
     return localize_response(service.to_response(diagnosis, base_url(request)), script)

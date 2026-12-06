@@ -41,7 +41,9 @@ def make_client(tmp_path, db_url):
     from app.main import create_app
     from tests.helpers.tiny_model import make_model_dir
 
-    passport = make_model_dir(tmp_path, ("tomato_late_blight", "tomato_healthy"))
+    # mitti model 3 ta chiqish beradi (qizil, yashil, ko'k) — toifalar soni ham 3 bo'lsin.
+    # yashil barg → sog'lom; ko'k fon markazda → fitoftoroz (chat rasm testlari shunga tayanadi)
+    passport = make_model_dir(tmp_path, ("tomato_mosaic_virus", "tomato_healthy", "tomato_late_blight"))
 
     def _make(**overrides):
         # TestClient http:// orqali ishlaydi — Secure cookie'ni qaytarib yubormaydi, shuning uchun false

@@ -8,15 +8,17 @@ GET    /api/v1/conversations/{id}/messages      — eskiroq xabarlar (cursor bil
 PATCH  /api/v1/conversations/{id}               — nomini o'zgartirish
 DELETE /api/v1/conversations/{id}               — bazadan butunlay o'chirish
 POST   /api/v1/conversations/{id}/messages      — savol yuborish → AI javobi so'zma-so'z (SSE)
+POST   /api/v1/conversations/{id}/messages/image — barg rasmi (+ izoh) → model tashxisi → AI tushuntiradi (SSE)
 """
 
 import uuid
 
-from fastapi import APIRouter, Depends, Query, Request, Response
+from fastapi import APIRouter, Depends, File, Form, Query, Request, Response, UploadFile
 from fastapi.responses import StreamingResponse
 
 from app.api.deps import get_conversation_repo, get_current_user
-from app.chat.messaging import MessageService
+from app.api.uploads import quality_error, read_images
+from app.chat.messaging import CONTENT_MAX, MessageService
 from app.chat.schemas import (
     ConversationCreate,
     ConversationDetail,
@@ -27,7 +29,9 @@ from app.chat.schemas import (
     MessagesPage,
 )
 from app.chat.service import ChatService
+from app.core.config import Settings, get_settings
 from app.db.models import User
+from app.services.diagnosis_service import ImageQualityError
 from app.domain.schemas import ErrorResponse
 from app.repositories.conversation_repo import ConversationRepository
 
@@ -79,6 +83,19 @@ async def delete(conversation_id: uuid.UUID, user: User = Depends(get_current_us
     return Response(status_code=204)
 
 
+def message_service(request: Request) -> MessageService:
+    state = request.app.state
+    return MessageService(state.llm, state.session_factory, state.llm_max_tokens, state.card_search,
+                          state.diagnosis_service.knowledge)
+
+
+def sse_response(stream) -> StreamingResponse:
+    return StreamingResponse(stream, media_type="text/event-stream", headers={
+        "Cache-Control": "no-cache",
+        "X-Accel-Buffering": "no",       # nginx oqimni to'plab turmasin — so'zlar darhol ketsin
+    })
+
+
 @router.post(
     "/{conversation_id}/messages",
     summary="Savol yuborish (javob so'zma-so'z keladi)",
@@ -92,10 +109,31 @@ async def delete(conversation_id: uuid.UUID, user: User = Depends(get_current_us
 async def send_message(conversation_id: uuid.UUID, body: MessageCreate, request: Request,
                        user: User = Depends(get_current_user),
                        repo: ConversationRepository = Depends(get_conversation_repo)):
-    state = request.app.state
-    messages = MessageService(state.llm, state.session_factory, state.llm_max_tokens, state.card_search)
-    stream = await messages.start(repo, user, conversation_id, body.content)
-    return StreamingResponse(stream, media_type="text/event-stream", headers={
-        "Cache-Control": "no-cache",
-        "X-Accel-Buffering": "no",       # nginx oqimni to'plab turmasin — so'zlar darhol ketsin
-    })
+    stream = await message_service(request).start(repo, user, conversation_id, body.content)
+    return sse_response(stream)
+
+
+@router.post(
+    "/{conversation_id}/messages/image",
+    summary="Barg rasmini yuborish (tashxis + AI izohi so'zma-so'z)",
+    response_class=StreamingResponse,
+    responses={
+        200: {"description": "SSE oqimi: start (ichida diagnosis) → delta → done yoki error",
+              "content": {"text/event-stream": {}}},
+        413: {"model": ErrorResponse}, 422: {"model": ErrorResponse}, 503: {"model": ErrorResponse},
+    },
+)
+async def send_image(conversation_id: uuid.UUID, request: Request,
+                     files: list[UploadFile] = File(..., description="1–5 ta barg rasmi (JPG/PNG)"),
+                     content: str | None = Form(None, max_length=CONTENT_MAX,
+                                                description="Ixtiyoriy izoh yoki savol"),
+                     user: User = Depends(get_current_user),
+                     repo: ConversationRepository = Depends(get_conversation_repo),
+                     settings: Settings = Depends(get_settings)):
+    images = await read_images(files, settings)
+    try:
+        stream = await message_service(request).start_with_image(
+            repo, user, conversation_id, content, images, request.app.state.diagnosis_service)
+    except ImageQualityError as e:
+        return quality_error(e)          # qaysi rasm, nima muammo — /diagnoses bilan bir xil shaklda
+    return sse_response(stream)
