@@ -89,7 +89,7 @@ CI runs every pull request against a real PostgreSQL service, so concurrency bug
 
 ## Status
 
-Backend: done for tomato. Frontend: foundation + secure auth done; chat UI next. Then: deployment (Docker, CD, backups, monitoring),
+Backend: done for tomato. Frontend: auth, profile, streaming chat with photo diagnosis, doses and notifications done; PWA next. Then: deployment (Docker, CD, backups, monitoring),
 field-photo evaluation and model v2, more crops.
 
 > Medical-style disclaimer: dose information comes from foreign state registries and is shown

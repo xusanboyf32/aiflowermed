@@ -48,3 +48,16 @@ export function renderApp(ui: ReactElement, path = "/") {
     </QueryClientProvider>,
   );
 }
+
+/** SSE javob: hodisalar ixtiyoriy bo'laklarga bo'linib keladi (tarmoqdagidek) */
+export function sse(events: [string, unknown][], chunkSize = 7): Response {
+  const text = events.map(([e, d]) => `event: ${e}\ndata: ${JSON.stringify(d)}\n\n`).join("");
+  const bytes = new TextEncoder().encode(text);
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      for (let i = 0; i < bytes.length; i += chunkSize) controller.enqueue(bytes.slice(i, i + chunkSize));
+      controller.close();
+    },
+  });
+  return new Response(stream, { status: 200, headers: { "Content-Type": "text/event-stream" } });
+}

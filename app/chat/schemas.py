@@ -5,6 +5,8 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.knowledge.cards import Dose
+
 
 class ConversationCreate(BaseModel):
     # max_length — 1 MB "nom"ni Pydantic'ning o'zi rad etsin. Aniq qoida (1–120) — servisda.
@@ -38,6 +40,7 @@ class MessageOut(BaseModel):
     content: str
     status: str
     diagnosis_id: uuid.UUID | None
+    doses: list[Dose] | None = Field(default=None, description="Rasmiy dozalar — javob ostida kartochka bo'lib")
     created_at: datetime
 
 

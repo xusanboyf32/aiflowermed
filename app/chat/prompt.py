@@ -12,11 +12,12 @@ from app.db.models import Message, MessageRole, MessageStatus
 from app.domain.labels import NOT_TOMATO_LEAF, UNDETERMINED
 from app.domain.schemas import DiagnosisStatus
 from app.i18n.translit import strip_marks
-from app.knowledge.cards import DiseaseCard
+from app.knowledge.cards import DOSES_TITLE, DiseaseCard, Dose
 from app.llm.base import ChatMessage
 
+# v10: dori nomi faqat so'ralganda, doza — faqat "qancha/qanday ishlataman"da (alohida kartochka), ishonch foizi aytilmaydi;
 # v9: dozalarni tizim kartochkadan qo'shadi, AI raqam yozmaydi; v8: AI rasmni ko'rmaydi (ta'riflamaydi), "allaqachon agronomga yuborildi"; v7: agronom xulosasi (yangi kasallik ham); v6: rasmdan keyingi savollar shu tashxis haqida; v5: rasm tahlili natijasi; v4: qadamlarni aralashtirmaslik; v3: RAG; v2: inglizcha namuna olib tashlandi
-PROMPT_VERSION = "v9"
+PROMPT_VERSION = "v10"
 
 OFF_TOPIC_REPLY = "Men faqat ekinlar va agronomiya bo'yicha yordam bera olaman. Iltimos, shu mavzuda savol bering."
 
@@ -27,10 +28,9 @@ QOIDALAR:
 2. Faqat shu mavzularda gapir: ekinlar, o'simlik kasalliklari, zararkunandalar, o'g'itlash, sug'orish,
    ekish, hosil, issiqxona. Boshqa har qanday mavzuda faqat shunday javob ber:
    "{OFF_TOPIC_REPLY}"
-3. Dori, o'g'it yoki kimyoviy vositaning DOZASINI (necha ml, necha gramm, necha litrga) O'ZING YOZMA va
-   hisoblama — hatto bilsang ham. Pastdagi "DOZALAR" qatoriga qarab ish tut: tizim rasmiy yorliqdagi dozalarni
-   javob oxiriga o'zi qo'shsa — "Aniq dozalar pastda keltirilgan" deb ayt; qo'shmasa — dozani yorliqdan
-   o'qishni va agro-do'kondagi mutaxassis bilan maslahatlashishni ayt.
+3. Dori, o'g'it yoki kimyoviy vositaning DOZASINI (necha ml, necha gramm, necha litrga, necha kunda) O'ZING
+   YOZMA va hisoblama — hatto bilsang ham, hatto suhbat tarixida ko'rgan bo'lsang ham. Pastdagi "PREPARATLAR" va
+   "DOZALAR" qatorlariga qarab ish tut: dozalarni rasmiy yorliqdan tizim o'zi, alohida kartochkada ko'rsatadi.
 4. Javob qisqa va aniq bo'lsin: 5–8 gap, oddiy tilda, dehqon tushunadigan qilib.
 5. Atamani aniq bilmasang — uni o'ylab topma, oddiy so'z bilan tushuntir. Qavs ichida inglizcha
    nom YOZMA. Turkcha so'z ishlatma ("dairesimon" emas — "doira shaklidagi").
@@ -74,7 +74,6 @@ def diagnosis_block(f: Finding, fresh: bool) -> str:
     Rasm modeli natijasi LLM uchun. fresh=True — rasm HOZIR yuborildi (javob natijani tushuntiradi);
     fresh=False — avvalroq yuborilgan, endi unga oid qo'shimcha savol berilmoqda.
     """
-    pct = round(f.confidence * 100)
     if f.status == DiagnosisStatus.PENDING_REVIEW:
         if not fresh:
             return ("SUHBATDAGI RASM: avval yuborilgan rasm agronom tekshiruvida. Kasallik nomini taxmin qilma; "
@@ -88,18 +87,18 @@ def diagnosis_block(f: Finding, fresh: bool) -> str:
     if f.status == DiagnosisStatus.REVIEWED:
         return agronomist_block(f)
     if not fresh:
-        return (f"SUHBATDAGI RASM: foydalanuvchi avval barg rasmini yuborgan, model natijasi: {f.name} "
-                f"(ishonch {pct}%).\nSavolda boshqa kasallik aniq nomlanmagan bo'lsa — savol SHU kasallik haqida. "
+        return (f"SUHBATDAGI RASM: foydalanuvchi avval barg rasmini yuborgan, model natijasi: {f.name}."
+                "\nSavolda boshqa kasallik aniq nomlanmagan bo'lsa — savol SHU kasallik haqida. "
                 "\"Qaysi kasallik?\" deb qayta so'rama: shu natija va pastdagi kartochka asosida javob ber.")
     if f.healthy:
-        return (f"RASM TAHLILI: foydalanuvchi hozir barg rasmini yubordi. Model natijasi: barg sog'lom ko'rinadi "
-                f"(ishonch {pct}%).\n{PHOTO_IS_ON_TOPIC}\nKasallik nomini o'ylab topma. Shuni ayt va kasallikni oldini olish bo'yicha "
+        return (f"RASM TAHLILI: foydalanuvchi hozir barg rasmini yubordi. Model natijasi: barg sog'lom ko'rinadi.\n"
+                f"{PHOTO_IS_ON_TOPIC}\nKasallik nomini o'ylab topma. Shuni ayt va kasallikni oldini olish bo'yicha "
                 "kartochkadan maslahat ber. Agar foydalanuvchi belgilarni yozgan bo'lsa — kasal bargni yaqinroqdan "
                 "qayta suratga olishni taklif qil.")
-    return (f"RASM TAHLILI: foydalanuvchi hozir barg rasmini yubordi. Bizning rasm modeli natijasi: {f.name} "
-            f"(ishonch {pct}%).\n{PHOTO_IS_ON_TOPIC}\nJavobda: natijani ayt va bu model xulosasi ekanini, 100% kafolat emasligini qo'sh; "
-            "kartochkadagi belgilar bo'yicha foydalanuvchi o'zi tekshirib ko'rishini so'ra; hozir nima qilish "
-            "kerakligini kartochkadan ayt.")
+    return (f"RASM TAHLILI: foydalanuvchi hozir barg rasmini yubordi. Bizning rasm modeli natijasi: {f.name}.\n"
+            f"{PHOTO_IS_ON_TOPIC}\nJavobda: kasallik nomini ayt va bu rasm bo'yicha taxminiy "
+            "xulosa ekanini bir gap bilan qo'sh; kartochkadagi belgilar bo'yicha foydalanuvchi o'zi tekshirib "
+            "ko'rishini so'ra; hozir nima qilish kerakligini kartochkadan ayt.")
 
 
 def agronomist_block(f: Finding) -> str:
@@ -124,11 +123,35 @@ def agronomist_block(f: Finding) -> str:
             "unga zid gapirma; \"qaysi kasallik?\" deb qayta so'rama.")
 
 
-DOSES_SHOWN = ("DOZALAR: bu javob oxiriga tizim rasmiy yorliqdagi dozalar ro'yxatini O'ZI qo'shadi. Sen raqam "
-               "yozma — faqat \"Aniq dozalar pastda keltirilgan\" deb ayt.")
-DOSES_HIDDEN = ("DOZALAR: bu javobda dozalar ko'rsatilmaydi. Doza so'ralsa, raqam aytma: kasallik aniq bo'lmasa — "
-                "kasal barg rasmini yuborishni so'ra (rasm bo'yicha tizim aniq dozalarni ko'rsatadi), aks holda "
-                "qadoq yorlig'iga yo'naltir.")
+# Qo'llash usuli rasmiy yorliqlardan: kartochkadagi hamma preparatlar purkaladi ("опрыскивание")
+SPRAYED = "barglarga purkab (sepib) qo'llanadi"
+
+# Preparat nomlari — faqat foydalanuvchi dori/davolash haqida so'raganda. Rasm yuborganda u avval nima bo'lganini
+# bilmoqchi; dori ro'yxati va dozalar so'ralmasdan chiqsa — uzun, o'qilmaydigan javob bo'ladi.
+PRODUCTS_LATER = ("PREPARATLAR: foydalanuvchi hali dori so'ramadi. Preparat (dori) nomlarini AYTMA va fungitsid/"
+                  "insektitsid bilan ishlash qadamini yozma — faqat kimyosiz choralarni ayt. Javob oxirida bitta gap "
+                  "bilan taklif qil: \"Qaysi dori kerakligini so'rasangiz, aytib beraman.\"")
+PRODUCTS_NOW = ("PREPARATLAR: foydalanuvchi dori yoki davolash haqida so'radi. Bilim bazasidagi \"Preparatlar\" "
+                "ro'yxatidan har birini SAVDO NOMI bilan ayt (qatordagi moddasi va guruhi bilan, o'zgartirmasdan): "
+                "qaysi biri qachon (kasallik boshlanganda yoki oldini olish uchun), qayerda (ochiq dala/issiqxona), "
+                f"ularni almashtirib ishlatish. Preparatlar {SPRAYED} — boshqa usul yozma.\n"
+                "Preparat 3 tadan ko'p bo'lsa — markdown jadval qil, AYNAN shu 4 ustun: "
+                "| Preparat | Guruh | Qachon | Qayerda |. Jadvalda raqam va qo'llash usuli ustuni bo'lmasin.\n"
+                "Almashtirish qoidasini kartochkadagi ma'noda, oddiy so'z bilan yoz: \"Bitta preparatni ketma-ket "
+                "ishlatmang — keyingi ishlovda ta'sir etuvchi moddasi boshqa preparatni oling, aks holda kasallik "
+                "doriga chidamli bo'lib qoladi.\"")
+
+DOSES_LATER = ("DOZALAR: bu javobda dozalar ko'rsatilmaydi, raqam yozma. Preparat nomlarini aytgan bo'lsang — oxirida "
+               "bitta gap: \"Qanday ishlatish va dozasini so'rasangiz, rasmiy yorliqdagi me'yorlarni ko'rsataman.\"")
+DOSES_UNKNOWN = ("DOZALAR: kasallik aniq emas — dozalar ko'rsatilmaydi. Doza so'ralsa, raqam aytma: kasal barg "
+                 "rasmini yuborishni so'ra (rasm bo'yicha tizim aniq dozalarni ko'rsatadi).")
+
+
+def doses_shown(doses: list[Dose]) -> str:
+    names = ", ".join(d.product for d in doses)
+    return (f"DOZALAR: javobing ostida tizim alohida kartochkada rasmiy dozalarni ko'rsatadi: {names}. Raqam yozma "
+            "(gramm, litr, kun — hammasi kartochkada). 2–4 gap bilan ayt: qaysi preparatni qachon tanlash, "
+            "almashtirib ishlatish, qo'lqop/niqob va shamolsiz payt. Oxirida: \"Aniq dozalar pastdagi kartochkada.\"")
 
 
 AGRONOMIST_KNOWLEDGE = """BILIM BAZASI: bu kasallik uchun kartochka yo'q — yuqoridagi AGRONOM XULOSASI asosiy manba.
@@ -137,6 +160,30 @@ Preparat nomini faqat agronom yozganidan ol."""
 
 HISTORY_MAX_MESSAGES = 20          # oxirgi nechta xabar LLM'ga beriladi
 HISTORY_MAX_CHARS = 12_000         # ~3–4 ming token: uzun suhbat limit va pulni yeb qo'ymasin
+
+
+def products_context(card: DiseaseCard) -> list[str]:
+    """
+    Har preparat — BITTA qator: nomi, moddasi, joyi, guruhi (+ ogohlantirish). Raqamsiz.
+    Nega guruh ro'yxati emas: kartochkada moddalar va savdo nomlari ikki parallel ro'yxat edi —
+    LLM ularni noto'g'ri juftlab yozdi ("Famoksadon (masalan: Ridomil...)"). Bir qatorda — adashmaydi.
+    Qo'llash usuli yorliqlardan: hammasi purkaladi ("опрыскивание"). LLM aks holda kartochkadagi
+    "ildiz ostiga sug'oring" (SUV haqidagi) maslahatni preparatga yopishtirardi.
+    """
+    group = {p: t.group for t in card.treatment for p in t.product_examples if t.group}
+    usable = [d for d in card.doses if d.per_10l or d.per_sotix]
+    lines = [f"{d.product} — {d.active}; {d.where}; {d.target} uchun"
+             + (f"; guruhi: {group[d.product]}" if d.product in group else "")
+             + (f". ⚠️ {d.warning}" if d.warning else "")
+             for d in usable]
+    # Dozasiz yozuv — faqat ogohlantirish (masalan, Bravo: faqat urug'lik pomidorga): tavsiya qilinmaydi
+    lines += [f"TAVSIYA QILMA: {d.product} ({d.active}) — {d.warning}" for d in card.doses if d not in usable]
+    if usable:
+        lines.append(f"Hamma preparatlar {SPRAYED}. Ro'yxatda yo'q preparat va modda nomini aytma.")
+    lines += [t.note for t in card.treatment if t.note and not t.group]
+    if not card.doses:          # dozasi kiritilmagan kartochka (qoralama) — eski ko'rinish
+        lines += [f"{t.group}: {', '.join(t.active_ingredients)}" for t in card.treatment if t.group]
+    return lines
 
 
 def card_context(card: DiseaseCard) -> str:
@@ -154,14 +201,7 @@ def card_context(card: DiseaseCard) -> str:
     section("O'zingiz tekshiring", card.check_yourself)
     section("O'xshash kasalliklardan farqi", [f"{x.name}: {x.difference}" for x in card.look_alikes])
     section("Hozir nima qilish kerak", card.act_now)
-    section("Preparatlar", [
-        (f"{t.group}: {', '.join(t.active_ingredients)}" if t.group else "")
-        + (f" (masalan: {', '.join(t.product_examples)})" if t.product_examples else "")
-        + (f" — {t.note}" if t.note else "")
-        for t in card.treatment])
-    # Ogohlantirishlar (masalan, "faqat urug'lik pomidorga ruxsat") — raqamsiz: dozalarni LLM emas, tizim ko'rsatadi
-    section("Preparatlar bo'yicha ogohlantirish", [f"{d.product} ({d.where}): {d.warning}"
-                                                  for d in card.doses if d.warning])
+    section("Preparatlar", products_context(card))
     section("Oldini olish", card.prevention)
     return strip_marks("\n".join(lines))
 
@@ -175,9 +215,9 @@ def knowledge_block(cards: list[DiseaseCard]) -> str:
 
 def build_messages(history: list[Message], question: str, cards: list[DiseaseCard] | None = None,
                    diagnosis: str | None = None, knowledge: str | None = None,
-                   doses_shown: bool = False) -> list[ChatMessage]:
+                   guidance: tuple[str, ...] = (PRODUCTS_LATER, DOSES_UNKNOWN)) -> list[ChatMessage]:
     """
-    system (qoidalar + bilim bazasi) + tarix (oxirgilari, chegaraga sig'guncha) + yangi savol.
+    system (qoidalar + bilim bazasi + preparat/doza ko'rsatmasi) + tarix (oxirgilari, chegaraga sig'guncha) + savol.
     Muvaffaqiyatsiz (failed) va hali yozilayotgan (streaming) javoblar tarixga kirmaydi.
     """
     picked: list[ChatMessage] = []
@@ -194,13 +234,17 @@ def build_messages(history: list[Message], question: str, cards: list[DiseaseCar
         elif m.role == MessageRole.AGRONOMIST.value:
             item = ChatMessage("assistant", f"Agronom javobi: {m.content}")
         else:
-            item = ChatMessage("assistant", m.content)
+            # Eski javoblarda dozalar matn ichida edi — LLM ularni ko'chirib, buzib yozmasin
+            text = m.content.split(DOSES_TITLE)[0].rstrip()
+            if m.doses:
+                text += f"\n[Javob ostida dozalar kartochkasi ko'rsatildi: {', '.join(d['product'] for d in m.doses)}]"
+            item = ChatMessage("assistant", text)
         if used + len(item.content) > HISTORY_MAX_CHARS:
             break                      # eng eski xabarlar tushib qoladi, yangilari qoladi
         used += len(item.content)
         picked.append(item)
     # knowledge — kartochka o'rniga boshqa manba (masalan, agronom yozgan yangi kasallik)
     parts = [SYSTEM_PROMPT, diagnosis, knowledge_block(cards or []) if cards or not knowledge else knowledge,
-             DOSES_SHOWN if doses_shown else DOSES_HIDDEN]   # rasm natijasi kartochkadan oldin
+             *guidance]   # rasm natijasi kartochkadan oldin
     system = "\n\n".join(p for p in parts if p)
     return [ChatMessage("system", system), *reversed(picked), ChatMessage("user", question)]

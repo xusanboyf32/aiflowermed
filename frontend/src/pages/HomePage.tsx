@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import { Camera, Clock, Gauge, Sparkles } from "lucide-react";
+import { ArrowRight, Camera, Gauge, Sparkles } from "lucide-react";
+import { Link } from "react-router";
 
 import { useAuth } from "@/auth/useAuth";
 import { displayName } from "@/layouts/AppLayout";
@@ -45,7 +46,10 @@ export function HomePage() {
         <UsageCard />
       </section>
 
-      <section className="relative overflow-hidden rounded-card border border-accent-500/40 bg-gradient-to-r from-accent-600/30 via-fuchsia-900/20 to-cyan-800/30 p-6 sm:p-8">
+      <Link
+        to="/chat"
+        className="group relative block overflow-hidden rounded-card border border-accent-500/40 bg-gradient-to-r from-accent-600/30 via-fuchsia-900/20 to-cyan-800/30 p-6 transition hover:border-accent-400/70 sm:p-8"
+      >
         <div className="flex flex-col gap-6 sm:flex-row sm:items-center">
           <span className="grid size-20 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-accent-500 to-accent-600 text-white shadow-xl shadow-accent-600/30">
             <Camera aria-hidden className="size-9" />
@@ -55,11 +59,11 @@ export function HomePage() {
             <h2 className="mt-1 text-2xl font-bold sm:text-3xl">Barg rasmini yuboring</h2>
             <p className="mt-1 text-muted">Kasallik, nima qilish kerakligi va rasmiy dozalar — bitta suhbatda.</p>
           </div>
-          <span className="inline-flex cursor-default items-center gap-2 rounded-xl border border-dashed border-line px-4 py-2 text-sm text-muted">
-            <Clock aria-hidden className="size-4" /> Tez kunda ishga tushadi
+          <span aria-hidden className="grid size-14 place-items-center rounded-2xl border border-line bg-surface-2/60 text-accent-400 transition group-hover:translate-x-1">
+            <ArrowRight className="size-6" />
           </span>
         </div>
-      </section>
+      </Link>
     </div>
   );
 }

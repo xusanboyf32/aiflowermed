@@ -89,3 +89,10 @@
     @apply bg-gradient-to-r from-brand-400 to-sky-brand bg-clip-text text-transparent;
   }
 }
+
+/* Bildirishnomadan kelingan xabar — 4 soniya ajralib turadi, keyin o'zi so'nadi */
+@keyframes flash-ring {
+  0%, 70% { box-shadow: 0 0 0 4px var(--canvas), 0 0 0 6px rgb(251 191 36 / 0.7); }
+  100% { box-shadow: 0 0 0 4px transparent, 0 0 0 6px transparent; }
+}
+.animate-flash { animation: flash-ring 4s ease-out 1 forwards; }

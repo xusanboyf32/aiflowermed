@@ -99,7 +99,7 @@ Savol (yoki rasm + izoh)
 
 ## Keyingi bosqichlar
 
-1. Frontend: ✅ poydevor va auth; keyin chat (SSE, rasm), bildirishnomalar, profil
+1. Frontend: ✅ poydevor, auth, profil, chat (SSE oqimi, rasm, tashxis, dozalar), bildirishnomalar; keyin PWA
 2. Deploy: Docker, CD, `pg_dump` zaxira, monitoring, `uvicorn --proxy-headers`
 3. Dala rasmlari bilan baholash → model v2 (agronom belgilagan rasmlar asosida)
 4. Yangi ekinlar: kartoshka, bodring, qalampir

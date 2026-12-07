@@ -258,6 +258,8 @@ class Message(Base):
     output_tokens: Mapped[int | None] = mapped_column(Integer)
     latency_ms: Mapped[int | None] = mapped_column(Integer)
     error_code: Mapped[str | None] = mapped_column(String(50))        # failed bo'lsa: nima uchun
+    # Javob ostida ko'rsatilgan rasmiy dozalar (kartochkadan nusxa): mijozga aynan nima ko'rsatilgani saqlanadi
+    doses: Mapped[list | None] = mapped_column(JSON)
 
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
