@@ -107,6 +107,11 @@ class DiagnosisRepository:
                 name=review.new_disease.name, description=review.new_disease.description,
                 treatment=review.new_disease.treatment, reported_by=review.reviewer_id,
             )
+        # Rasm chatda yuborilgan bo'lsa — agronom javobi o'sha chatga + bildirishnoma (shu tranzaksiyada).
+        # Import shu yerda: chat moduli tashxis modullariga tayanadi (aylanma import bo'lmasin)
+        from app.chat.agronomist import post_review
+        await self.session.flush()
+        await post_review(self.session, diagnosis)
         await self.session.commit()
         return diagnosis
 

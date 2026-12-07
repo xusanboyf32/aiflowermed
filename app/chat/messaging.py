@@ -32,7 +32,13 @@ from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.chat.findings import Finding, finding_for
-from app.chat.prompt import PHOTO_PLACEHOLDER, build_messages, diagnosis_block, photo_question
+from app.chat.prompt import (
+    AGRONOMIST_KNOWLEDGE,
+    PHOTO_PLACEHOLDER,
+    build_messages,
+    diagnosis_block,
+    photo_question,
+)
 from app.chat.service import DEFAULT_TITLE, not_found
 from app.core.errors import AppError
 from app.db.models import Conversation, Diagnosis, Message, MessageRole, MessageStatus, User
@@ -128,10 +134,13 @@ class MessageService:
         if finding and finding.card:
             cards = [finding.card, *[c for c in cards if c.id != finding.card.id]][:2]
         note = diagnosis_block(finding, fresh=False) if finding else None
+        # Agronom yangi kasallik yozgan va kartochka topilmagan — "kartochka yo'q, preparat aytma" o'rniga
+        # agronom ma'lumoti asosiy manba bo'ladi
+        knowledge = AGRONOMIST_KNOWLEDGE if finding and finding.new_disease else None
 
         user_msg, answer = await self._save_question(repo, conv, history, question)
         log.info("RAG: %s", [c.id for c in cards] or "kartochka topilmadi")
-        return self._stream(user_msg.id, answer.id, build_messages(history, question, cards, note),
+        return self._stream(user_msg.id, answer.id, build_messages(history, question, cards, note, knowledge),
                             self._sources(cards))
 
     async def start_with_image(self, repo: ConversationRepository, user: User, conversation_id: uuid.UUID,

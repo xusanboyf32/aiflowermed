@@ -9,13 +9,14 @@ from __future__ import annotations
 
 from app.chat.findings import Finding
 from app.db.models import Message, MessageRole, MessageStatus
+from app.domain.labels import NOT_TOMATO_LEAF, UNDETERMINED
 from app.domain.schemas import DiagnosisStatus
 from app.i18n.translit import strip_marks
 from app.knowledge.cards import DiseaseCard
 from app.llm.base import ChatMessage
 
-# v6: rasmdan keyingi savollar shu tashxis haqida; v5: rasm tahlili natijasi; v4: qadamlarni aralashtirmaslik; v3: RAG; v2: inglizcha namuna olib tashlandi
-PROMPT_VERSION = "v6"
+# v8: AI rasmni ko'rmaydi (ta'riflamaydi), "allaqachon agronomga yuborildi"; v7: agronom xulosasi (yangi kasallik ham); v6: rasmdan keyingi savollar shu tashxis haqida; v5: rasm tahlili natijasi; v4: qadamlarni aralashtirmaslik; v3: RAG; v2: inglizcha namuna olib tashlandi
+PROMPT_VERSION = "v8"
 
 OFF_TOPIC_REPLY = "Men faqat ekinlar va agronomiya bo'yicha yordam bera olaman. Iltimos, shu mavzuda savol bering."
 
@@ -42,7 +43,10 @@ QOIDALAR:
 9. Bilim bazasidagi har bir qadamni MA'NOSINI O'ZGARTIRMASDAN, alohida yoz. Ikki qadamni bitta gapga
    qo'shib yuborma: masalan, "ildiz ostiga sug'oring" — SUG'ORISH haqida, preparatga tegishli emas.
    Preparat qanday qo'llanishini (sepish, sug'orish) o'zingdan qo'shma — faqat kartochkada yozilganini ayt.
-   Raqamlarni (sm, kun) qaysi gapda turgan bo'lsa, o'sha gapda qoldir."""
+   Raqamlarni (sm, kun) qaysi gapda turgan bo'lsa, o'sha gapda qoldir.
+10. Sen rasmlarni KO'RMAYSAN — rasmni bizning tashxis modelimiz va agronom ko'radi. Rasm haqida faqat
+   "RASM TAHLILI" yoki "AGRONOM XULOSASI"da yozilganini ayt. "Rasmda dog'lar ko'rinadi" kabi rasmda nima
+   borligini o'zingdan HECH QACHON ta'riflama."""
 
 NO_KNOWLEDGE = """BILIM BAZASI: bu savolga mos tekshirilgan kartochka topilmadi.
 Shuning uchun aniq preparat (savdo nomi) aytma. Umumiy agronomik maslahat ber; agar savol kasallik
@@ -75,12 +79,12 @@ def diagnosis_block(f: Finding, fresh: bool) -> str:
                     "agronom javobi shu suhbatda paydo bo'lishini eslat.")
         return ("RASM TAHLILI: foydalanuvchi hozir barg rasmini yubordi, lekin model aniq xulosa chiqara olmadi.\n"
                 f"{PHOTO_IS_ON_TOPIC}\n"
-                "Kasallik nomini AYTMA va taxmin qilma. Rasm agronomga yuborilganini, uning javobi shu suhbatda "
-                "paydo bo'lishini ayt. Yaxshiroq rasm olishni maslahat ber: bitta barg, yorug' joy, oddiy fon, "
-                "yaqindan.")
+                "Kasallik nomini AYTMA va taxmin qilma. Javobni shundan boshla (aynan shu so'zlar bilan): \"Rasmingiz allaqachon agronomga "
+                "yuborildi, qayta yuborish shart emas.\" Agronom javobi shu suhbatda paydo bo'ladi va bildirishnoma "
+                "keladi. Keyin qisqa qo'shimcha: kutish paytida xohlasa, kasal bargni yorug' joyda, oddiy fonda, "
+                "yaqindan olib yana bitta rasm yuborishi mumkin — bu tezroq aniqlashga yordam beradi.")
     if f.status == DiagnosisStatus.REVIEWED:
-        return (f"AGRONOM XULOSASI: suhbatdagi rasm bo'yicha agronom xulosasi: {f.name}. "
-                "Shu xulosaga tayan, unga zid gapirma.")
+        return agronomist_block(f)
     if not fresh:
         return (f"SUHBATDAGI RASM: foydalanuvchi avval barg rasmini yuborgan, model natijasi: {f.name} "
                 f"(ishonch {pct}%).\nSavolda boshqa kasallik aniq nomlanmagan bo'lsa — savol SHU kasallik haqida. "
@@ -94,6 +98,32 @@ def diagnosis_block(f: Finding, fresh: bool) -> str:
             f"(ishonch {pct}%).\n{PHOTO_IS_ON_TOPIC}\nJavobda: natijani ayt va bu model xulosasi ekanini, 100% kafolat emasligini qo'sh; "
             "kartochkadagi belgilar bo'yicha foydalanuvchi o'zi tekshirib ko'rishini so'ra; hozir nima qilish "
             "kerakligini kartochkadan ayt.")
+
+
+def agronomist_block(f: Finding) -> str:
+    """Agronom rasmga javob bergan: AI shu xulosaga tayanadi, unga zid gapirmaydi."""
+    note = f"\nAgronom izohi: {f.note}" if f.note else ""
+    if f.disease_id == NOT_TOMATO_LEAF:
+        return ("AGRONOM XULOSASI: yuborilgan rasm pomidor bargi emas. Kasallik taxmin qilma; bitta pomidor "
+                "bargini yorug' joyda, oddiy fonda yaqindan suratga olib qayta yuborishni maslahat ber." + note)
+    if f.disease_id == UNDETERMINED:
+        return ("AGRONOM XULOSASI: agronom rasmdan kasallikni aniqlay olmadi. Kasallik taxmin qilma; yaxshiroq "
+                "rasm yuborishni maslahat ber." + note)
+    if f.new_disease:
+        d = f.new_disease
+        return ("AGRONOM XULOSASI: rasmdagi kasallik bizning bilim bazamizda yo'q — agronom uni aniqladi va yozdi.\n"
+                f"Nomi: {d.name}\nAgronom tavsifi: {d.description}\nAgronom tavsiya qilgan davolash: {d.treatment}"
+                f"{note}\n"
+                "Shu kasallik haqidagi savollarga (belgilari, qanday tarqaladi, oldini olish) o'z umumiy "
+                "bilimingdan ham javob berishing mumkin, lekin agronom yozganiga zid gapirma. "
+                "Preparat nomini faqat agronom yozganidan ol.")
+    return (f"AGRONOM XULOSASI: suhbatdagi rasm bo'yicha agronom xulosasi: {f.name}.{note}\n"
+            "Savolda boshqa kasallik aniq nomlanmagan bo'lsa — savol SHU kasallik haqida. Shu xulosaga tayan, "
+            "unga zid gapirma; \"qaysi kasallik?\" deb qayta so'rama.")
+
+
+AGRONOMIST_KNOWLEDGE = """BILIM BAZASI: bu kasallik uchun kartochka yo'q — yuqoridagi AGRONOM XULOSASI asosiy manba.
+Preparat nomini faqat agronom yozganidan ol."""
 
 
 HISTORY_MAX_MESSAGES = 20          # oxirgi nechta xabar LLM'ga beriladi
@@ -132,7 +162,7 @@ def knowledge_block(cards: list[DiseaseCard]) -> str:
 
 
 def build_messages(history: list[Message], question: str, cards: list[DiseaseCard] | None = None,
-                   diagnosis: str | None = None) -> list[ChatMessage]:
+                   diagnosis: str | None = None, knowledge: str | None = None) -> list[ChatMessage]:
     """
     system (qoidalar + bilim bazasi) + tarix (oxirgilari, chegaraga sig'guncha) + yangi savol.
     Muvaffaqiyatsiz (failed) va hali yozilayotgan (streaming) javoblar tarixga kirmaydi.
@@ -156,6 +186,7 @@ def build_messages(history: list[Message], question: str, cards: list[DiseaseCar
             break                      # eng eski xabarlar tushib qoladi, yangilari qoladi
         used += len(item.content)
         picked.append(item)
-    parts = [SYSTEM_PROMPT, diagnosis, knowledge_block(cards or [])]   # rasm natijasi kartochkadan oldin
+    # knowledge — kartochka o'rniga boshqa manba (masalan, agronom yozgan yangi kasallik)
+    parts = [SYSTEM_PROMPT, diagnosis, knowledge_block(cards or []) if cards or not knowledge else knowledge]   # rasm natijasi kartochkadan oldin
     system = "\n\n".join(p for p in parts if p)
     return [ChatMessage("system", system), *reversed(picked), ChatMessage("user", question)]
