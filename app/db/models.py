@@ -260,3 +260,34 @@ class Message(Base):
     error_code: Mapped[str | None] = mapped_column(String(50))        # failed bo'lsa: nima uchun
 
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+# ───────────────────────── bildirishnomalar ─────────────────────────
+
+class NotificationKind(str, Enum):
+    AGRONOMIST_REPLY = "agronomist_reply"      # agronom chatdagi rasmga javob berdi
+
+
+class Notification(Base):
+    """
+    Foydalanuvchiga bildirishnoma ("Agronom javob berdi"). Frontend ularni so'rab turadi (polling),
+    ustiga bosilganda — conversation_id/message_id bo'yicha o'sha chatdagi xabarga o'tadi.
+    read_at NULL — hali o'qilmagan.
+    """
+    __tablename__ = "notifications"
+    __table_args__ = (
+        # "Mening bildirishnomalarim" — eng yangisi birinchi
+        Index("ix_notifications_user_created", "user_id", "created_at", "id"),
+        CheckConstraint(f"kind IN ({_values(NotificationKind)})", name="ck_notifications_kind"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    kind: Mapped[str] = mapped_column(String(30))
+    text: Mapped[str] = mapped_column(String(200))
+    # Suhbat yoki xabar o'chirilsa — bildirishnoma ham o'chadi (bosilsa bo'sh joyga olib bormasin)
+    conversation_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("conversations.id", ondelete="CASCADE"),
+                                                       index=True)
+    message_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("messages.id", ondelete="CASCADE"), index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

@@ -18,6 +18,7 @@ from app.ai.vision.classifier import LeafClassifier
 from app.api.errors import error
 from app.api.v1.auth import router as auth_router
 from app.api.v1.conversations import router as conversations_router
+from app.api.v1.notifications import router as notifications_router
 from app.api.v1.diagnoses import router as diagnoses_router
 from app.auth.cookies import clear_refresh_cookie
 from app.auth.service import AuthService, Limits
@@ -116,6 +117,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(diagnoses_router, prefix="/api/v1")
     app.include_router(auth_router, prefix="/api/v1")
     app.include_router(conversations_router, prefix="/api/v1")
+    app.include_router(notifications_router, prefix="/api/v1")
 
     @app.exception_handler(AppError)
     async def app_error(request: Request, e: AppError):

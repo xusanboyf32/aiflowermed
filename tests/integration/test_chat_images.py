@@ -179,6 +179,8 @@ def test_low_confidence_is_not_guessed(make_client):
 
         system = fake.calls[-1][0].content
         assert "Kasallik nomini AYTMA" in system
+        assert "Rasmingiz allaqachon agronomga yuborildi" in system and "qayta yuborish shart emas" in system
+        assert "rasmlarni KO'RMAYSAN" in system                         # rasmni o'zidan ta'riflamasin
         assert "### " not in system                                    # kartochka berilmaydi
         assert events[-1][1]["sources"] == []
         assert c.get(f"{URL}/{conv_id}", headers=h).json()["title"] == "Rasm tahlili"
@@ -248,7 +250,7 @@ def test_text_only_chat_has_no_photo_block(client):
     h, conv_id, fake = prepare(client)
     send_text(client, h, conv_id, "Pomidorni qachon ekish kerak?")
     system = fake.calls[-1][0].content
-    assert "RASM" not in system
+    assert "RASM TAHLILI:" not in system and "SUHBATDAGI RASM:" not in system   # rasm natijasi bloki yo'q
 
 
 # ───────────────────────── xatolar ─────────────────────────
