@@ -43,7 +43,8 @@ from app.chat.prompt import (
 from app.chat.service import DEFAULT_TITLE, not_found
 from app.core.errors import AppError
 from app.db.models import Conversation, Diagnosis, Message, MessageRole, MessageStatus, User
-from app.knowledge.cards import DiseaseCard, KnowledgeBase
+from app.i18n.translit import to_latin
+from app.knowledge.cards import DiseaseCard, KnowledgeBase, doses_block
 from app.knowledge.search import CardSearch
 from app.llm.base import LLMError, StreamEnd, TextDelta
 from app.llm.fallback import FallbackLLM
@@ -77,6 +78,17 @@ def clean_content(content: str) -> str:
     if len(content) > CONTENT_MAX:
         raise AppError(422, "message_too_long", f"Xabar {CONTENT_MAX} belgidan oshmasin.")
     return content
+
+
+# Savol davolash haqida ekanini bildiradigan so'z o'zaklari (kirill savol ham lotinga o'girib tekshiriladi).
+# "sep" — faqat fe'l shakllari: "septorioz" (kasallik nomi) davolash so'rovi emas.
+TREATMENT_PATTERN = re.compile(
+    r"davol|dori|preparat|\bsep(?!tor)|purk|doza|gramm|millilitr|ishlov|nima qil|kurash|"
+    r"fungitsid|insektitsid|akaritsid|ximikat|kimyo|zahar")
+
+
+def wants_treatment(question: str) -> bool:
+    return bool(TREATMENT_PATTERN.search(to_latin(question)))
 
 
 def clean_caption(content: str | None) -> str | None:
@@ -153,14 +165,19 @@ class MessageService:
         if finding and finding.card:
             cards = [finding.card, *[c for c in cards if c.id != finding.card.id]][:2]
         note = diagnosis_block(finding, fresh=False) if finding else None
+        # Dozalar faqat kasallik ANIQ bo'lsa (rasm/agronom tashxisi yoki bitta mos kartochka) va savol davolash
+        # haqida bo'lsa: ikki kartochka mos kelsa — noto'g'ri kasallik dozasini bermaslik uchun ko'rsatilmaydi
+        main = finding.card if finding and finding.card else (cards[0] if len(cards) == 1 else None)
+        appendix = doses_block(main) if main and wants_treatment(question) else None
         # Agronom yangi kasallik yozgan va kartochka topilmagan — "kartochka yo'q, preparat aytma" o'rniga
         # agronom ma'lumoti asosiy manba bo'ladi
         knowledge = AGRONOMIST_KNOWLEDGE if finding and finding.new_disease else None
 
         user_msg, answer = await self._save_question(repo, conv, history, question)
         log.info("RAG: %s", [c.id for c in cards] or "kartochka topilmadi")
-        return self._stream(user_msg.id, answer.id, build_messages(history, question, cards, note, knowledge),
-                            self._sources(cards))
+        return self._stream(user_msg.id, answer.id,
+                            build_messages(history, question, cards, note, knowledge, doses_shown=bool(appendix)),
+                            self._sources(cards), appendix=appendix)
 
     async def start_with_image(self, repo: ConversationRepository, user: User, conversation_id: uuid.UUID,
                                content: str | None, images: list[UploadedImage],
@@ -186,10 +203,12 @@ class MessageService:
                                                      diagnosis_id=diagnosis.id, title=title)
 
         cards = [finding.card] if finding.card else []
+        # Kasallik aniqlangan bo'lsa (sog'lom emas) — rasmiy dozalar javob oxirida, so'zma-so'z
+        appendix = doses_block(finding.card) if finding.card and not finding.healthy else None
         llm_messages = build_messages(history, photo_question(caption), cards,
-                                      diagnosis_block(finding, fresh=True))
+                                      diagnosis_block(finding, fresh=True), doses_shown=bool(appendix))
         return self._stream(user_msg.id, answer.id, llm_messages, self._sources(cards),
-                            start_extra={"diagnosis": finding.public()})
+                            start_extra={"diagnosis": finding.public()}, appendix=appendix)
 
     async def _save_question(self, repo: ConversationRepository, conv: Conversation, history: list[Message],
                              content: str, diagnosis_id: uuid.UUID | None = None,
@@ -236,7 +255,9 @@ class MessageService:
         return [h.card for h in hits]
 
     async def _stream(self, user_message_id: uuid.UUID, answer_id: uuid.UUID, llm_messages,
-                      sources: list[dict] | None = None, start_extra: dict | None = None) -> AsyncIterator[str]:
+                      sources: list[dict] | None = None, start_extra: dict | None = None,
+                      appendix: str | None = None) -> AsyncIterator[str]:
+        """appendix — LLM javobidan keyin tizim o'zi qo'shadigan matn (dozalar): LLM uni qayta yozmaydi."""
         yield sse("start", {"user_message_id": str(user_message_id), "assistant_message_id": str(answer_id),
                             **(start_extra or {})})
         parts: list[str] = []
@@ -248,6 +269,10 @@ class MessageService:
                     parts.append(event.text)
                     yield sse("delta", {"text": event.text})
                 elif isinstance(event, StreamEnd):
+                    if appendix:
+                        tail = f"\n\n{appendix}"
+                        parts.append(tail)
+                        yield sse("delta", {"text": tail})
                     latency = int((time.perf_counter() - t0) * 1000)
                     await self._save(answer_id, "".join(parts), MessageStatus.COMPLETE, provider=event.provider,
                                      model=event.model, input_tokens=event.usage.input_tokens,

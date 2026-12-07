@@ -34,8 +34,39 @@ act_now:
 treatment:
   - group: "Oqqanotga qarshi insektitsidlar (virusga emas!)"
     active_ingredients: ["imidakloprid", "atsetamiprid", "spirotetramat", "piriproksifen"]
-    product_examples: ["Konfidor", "Mospilan", "Movento"]
+    product_examples: ["Konfidor Ekstra", "Mospilan 20 SP", "Movento Energi"]
   - note: "Virusning o'ziga qarshi dori yo'q. Insektitsidlarni almashtirib turing — oqqanot tez chidamli bo'lib qoladi."
+
+doses:
+  - product: "Konfidor Ekstra"
+    active: "imidakloprid"
+    where: "ochiq dala va issiqxona"
+    target: "oqqanot, shira, tamaki tripsi"
+    per_10l: "1,5 g"
+    max_treatments: 1
+    waiting_days: 5
+    warning: "Virusni davolamaydi — faqat uni tashiydigan oqqanotni kamaytiradi."
+    source: "https://bozos.ru/pesticidy/kultury/tomat-otkrytogo-grunta/"
+  - product: "Mospilan 20 SP"
+    active: "atsetamiprid"
+    where: "issiqxona"
+    target: "oqqanot, shira, tripslar"
+    per_10l: "4 g (0,04%)"
+    water: "3–20 litr"
+    interval: "7–10 kunda"
+    max_treatments: 2
+    waiting_days: 14
+    source: "https://www.gov.pl/attachment/7428df5f-c58b-4145-b0cf-11b21b63b73d"
+  - product: "Movento Energi"
+    active: "spirotetramat + imidakloprid"
+    where: "issiqxona"
+    target: "oqqanot"
+    per_10l: "4–5 ml (0,04–0,05%)"
+    per_sotix: "4–12 ml"
+    per_ha: "0,4–1,2 l"
+    max_treatments: 2
+    waiting_days: 3
+    source: "https://bozos.ru/pesticidy/kultury/tomat-zashchishchennogo-grunta/"
 
 prevention:
   - "Virusga chidamli navlar (urug' paketida `TYLCV` yoki `Ty` belgisi)."

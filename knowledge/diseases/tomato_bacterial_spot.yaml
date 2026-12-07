@@ -34,8 +34,41 @@ act_now:
 treatment:
   - group: "Mis saqlovchi preparatlar (bakteriyaga qarshi)"
     active_ingredients: ["mis gidroksidi", "mis xlorokisi", "Bordo suyuqligi", "mis + mankotseb aralashmasi"]
-    product_examples: ["Kocide", "Xom", "Bordo suyuqligi"]
+    product_examples: ["Kosayd Super (Kocide)", "Xom", "Bordo suyuqligi"]
   - note: "Kasallik boshida va yomg'irdan keyin ishlov bering. Mis preparatlarini me'yoridan ko'p ishlatmang — o'simlikni kuydirishi mumkin."
+
+doses:
+  - product: "Kosayd Super (Kocide)"
+    active: "mis gidroksidi"
+    where: "ochiq dala"
+    target: "fitoftoroz, alternarioz"
+    per_sotix: "15–20 ml"
+    per_ha: "1,5–2 l"
+    interval: "7–12 kunda"
+    max_treatments: 4
+    waiting_days: 15
+    warning: "Rasmiy ro'yxatda zamburug' kasalliklari uchun; misli preparatlar bakterial dog'lanishda ham qo'llanadi — agronom bilan maslahatlashing."
+    source: "https://bozos.ru/pesticidy/kultury/tomat-otkrytogo-grunta/"
+  - product: "Xom"
+    active: "mis xlorokisi"
+    where: "issiqxona"
+    target: "fitoftoroz, alternarioz"
+    per_10l: "40 g (0,4% eritma)"
+    water: "10–15 litr"
+    interval: "7–10 kunda"
+    max_treatments: 4
+    waiting_days: 5
+    warning: "Rasmiy ro'yxatda issiqxona pomidorining fitoftoroz va alternariozi uchun; bakterial dog'lanishda ham qo'llanadi — agronom bilan maslahatlashing."
+    source: "https://www.agroxxi.ru/goshandbook/prep/hom-sp-2.html"
+  - product: "Bordo suyuqligi (1%)"
+    active: "mis kuporosi + so'ndirilgan ohak"
+    where: "ochiq dala"
+    target: "fitoftoroz"
+    per_10l: "100 g mis kuporosi + 100 g so'ndirilgan ohak"
+    max_treatments: 4
+    waiting_days: 15
+    warning: "Rasmiy ro'yxatda fitoftoroz uchun; bakterial dog'lanishda ham qo'llanadi — agronom bilan maslahatlashing."
+    source: "https://bozos.ru/pesticidy/kultury/tomat-otkrytogo-grunta/"
 
 prevention:
   - "Sog'lom, ishonchli urug' va ko'chat ishlating."

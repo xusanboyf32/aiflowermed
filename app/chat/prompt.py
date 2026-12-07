@@ -15,8 +15,8 @@ from app.i18n.translit import strip_marks
 from app.knowledge.cards import DiseaseCard
 from app.llm.base import ChatMessage
 
-# v8: AI rasmni ko'rmaydi (ta'riflamaydi), "allaqachon agronomga yuborildi"; v7: agronom xulosasi (yangi kasallik ham); v6: rasmdan keyingi savollar shu tashxis haqida; v5: rasm tahlili natijasi; v4: qadamlarni aralashtirmaslik; v3: RAG; v2: inglizcha namuna olib tashlandi
-PROMPT_VERSION = "v8"
+# v9: dozalarni tizim kartochkadan qo'shadi, AI raqam yozmaydi; v8: AI rasmni ko'rmaydi (ta'riflamaydi), "allaqachon agronomga yuborildi"; v7: agronom xulosasi (yangi kasallik ham); v6: rasmdan keyingi savollar shu tashxis haqida; v5: rasm tahlili natijasi; v4: qadamlarni aralashtirmaslik; v3: RAG; v2: inglizcha namuna olib tashlandi
+PROMPT_VERSION = "v9"
 
 OFF_TOPIC_REPLY = "Men faqat ekinlar va agronomiya bo'yicha yordam bera olaman. Iltimos, shu mavzuda savol bering."
 
@@ -27,8 +27,10 @@ QOIDALAR:
 2. Faqat shu mavzularda gapir: ekinlar, o'simlik kasalliklari, zararkunandalar, o'g'itlash, sug'orish,
    ekish, hosil, issiqxona. Boshqa har qanday mavzuda faqat shunday javob ber:
    "{OFF_TOPIC_REPLY}"
-3. Dori, o'g'it yoki kimyoviy vositaning DOZASINI (necha ml, necha gramm, necha litrga) HECH QACHON aytma.
-   Buning o'rniga: "Dozani preparat yorlig'idan o'qing va agro-do'kondagi mutaxassis bilan maslahatlashing."
+3. Dori, o'g'it yoki kimyoviy vositaning DOZASINI (necha ml, necha gramm, necha litrga) O'ZING YOZMA va
+   hisoblama — hatto bilsang ham. Pastdagi "DOZALAR" qatoriga qarab ish tut: tizim rasmiy yorliqdagi dozalarni
+   javob oxiriga o'zi qo'shsa — "Aniq dozalar pastda keltirilgan" deb ayt; qo'shmasa — dozani yorliqdan
+   o'qishni va agro-do'kondagi mutaxassis bilan maslahatlashishni ayt.
 4. Javob qisqa va aniq bo'lsin: 5–8 gap, oddiy tilda, dehqon tushunadigan qilib.
 5. Atamani aniq bilmasang — uni o'ylab topma, oddiy so'z bilan tushuntir. Qavs ichida inglizcha
    nom YOZMA. Turkcha so'z ishlatma ("dairesimon" emas — "doira shaklidagi").
@@ -122,6 +124,13 @@ def agronomist_block(f: Finding) -> str:
             "unga zid gapirma; \"qaysi kasallik?\" deb qayta so'rama.")
 
 
+DOSES_SHOWN = ("DOZALAR: bu javob oxiriga tizim rasmiy yorliqdagi dozalar ro'yxatini O'ZI qo'shadi. Sen raqam "
+               "yozma — faqat \"Aniq dozalar pastda keltirilgan\" deb ayt.")
+DOSES_HIDDEN = ("DOZALAR: bu javobda dozalar ko'rsatilmaydi. Doza so'ralsa, raqam aytma: kasallik aniq bo'lmasa — "
+                "kasal barg rasmini yuborishni so'ra (rasm bo'yicha tizim aniq dozalarni ko'rsatadi), aks holda "
+                "qadoq yorlig'iga yo'naltir.")
+
+
 AGRONOMIST_KNOWLEDGE = """BILIM BAZASI: bu kasallik uchun kartochka yo'q — yuqoridagi AGRONOM XULOSASI asosiy manba.
 Preparat nomini faqat agronom yozganidan ol."""
 
@@ -150,6 +159,9 @@ def card_context(card: DiseaseCard) -> str:
         + (f" (masalan: {', '.join(t.product_examples)})" if t.product_examples else "")
         + (f" — {t.note}" if t.note else "")
         for t in card.treatment])
+    # Ogohlantirishlar (masalan, "faqat urug'lik pomidorga ruxsat") — raqamsiz: dozalarni LLM emas, tizim ko'rsatadi
+    section("Preparatlar bo'yicha ogohlantirish", [f"{d.product} ({d.where}): {d.warning}"
+                                                  for d in card.doses if d.warning])
     section("Oldini olish", card.prevention)
     return strip_marks("\n".join(lines))
 
@@ -162,7 +174,8 @@ def knowledge_block(cards: list[DiseaseCard]) -> str:
 
 
 def build_messages(history: list[Message], question: str, cards: list[DiseaseCard] | None = None,
-                   diagnosis: str | None = None, knowledge: str | None = None) -> list[ChatMessage]:
+                   diagnosis: str | None = None, knowledge: str | None = None,
+                   doses_shown: bool = False) -> list[ChatMessage]:
     """
     system (qoidalar + bilim bazasi) + tarix (oxirgilari, chegaraga sig'guncha) + yangi savol.
     Muvaffaqiyatsiz (failed) va hali yozilayotgan (streaming) javoblar tarixga kirmaydi.
@@ -187,6 +200,7 @@ def build_messages(history: list[Message], question: str, cards: list[DiseaseCar
         used += len(item.content)
         picked.append(item)
     # knowledge — kartochka o'rniga boshqa manba (masalan, agronom yozgan yangi kasallik)
-    parts = [SYSTEM_PROMPT, diagnosis, knowledge_block(cards or []) if cards or not knowledge else knowledge]   # rasm natijasi kartochkadan oldin
+    parts = [SYSTEM_PROMPT, diagnosis, knowledge_block(cards or []) if cards or not knowledge else knowledge,
+             DOSES_SHOWN if doses_shown else DOSES_HIDDEN]   # rasm natijasi kartochkadan oldin
     system = "\n\n".join(p for p in parts if p)
     return [ChatMessage("system", system), *reversed(picked), ChatMessage("user", question)]

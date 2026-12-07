@@ -36,6 +36,7 @@ def protected_terms(card: DiseaseCard | None) -> list[str]:
     terms = [card.name_latin, card.name_en]
     for t in card.treatment:
         terms += t.active_ingredients + t.product_examples
+    terms += [d.product for d in card.doses]
     return [t for t in terms if t]
 
 
@@ -58,6 +59,10 @@ def localize_card(card: DiseaseCard, c: Converter) -> DiseaseCard:
         "act_now": [c(x) for x in card.act_now],
         # active_ingredients va product_examples — tegilmaydi
         "treatment": [t.model_copy(update={"group": c(t.group), "note": c(t.note)}) for t in card.treatment],
+        # dozalar: savdo nomi va manba tegilmaydi, qolgan matn — yozuvga o'giriladi
+        "doses": [d.model_copy(update={k: c(getattr(d, k)) for k in (
+            "active", "where", "target", "per_10l", "per_sotix", "water", "per_ha", "interval", "warning")})
+            for d in card.doses],
         "prevention": [c(x) for x in card.prevention],
         "also_affects": [c(x) for x in card.also_affects],
         "more_photos_request": c(card.more_photos_request),

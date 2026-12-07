@@ -34,8 +34,45 @@ act_now:
 treatment:
   - group: "Akaritsidlar (kanaga qarshi)"
     active_ingredients: ["abamektin", "spiromesifen", "bifenazat", "geksitiazoks (tuxumga qarshi)"]
-    product_examples: ["Vertimek", "Oberon", "Floramayt", "Nissoran"]
+    product_examples: ["Vertimek", "Oberon Rapid", "Floramayt 240", "Nissoran"]
   - note: "Oddiy insektitsidlar kanaga yaxshi ta'sir qilmaydi. Ta'sir etuvchi moddani almashtirib turing."
+
+doses:
+  - product: "Vertimek"
+    active: "abamektin"
+    where: "issiqxona"
+    target: "o'rgimchakkana"
+    per_sotix: "8–12 ml"
+    per_ha: "0,8–1,2 l"
+    max_treatments: 2
+    waiting_days: 3
+    source: "https://bozos.ru/pesticidy/kultury/tomat-zashchishchennogo-grunta/"
+  - product: "Oberon Rapid"
+    active: "spiromesifen + abamektin"
+    where: "issiqxona"
+    target: "o'rgimchakkana, oqqanot"
+    per_10l: "5–8 ml (0,05–0,08%)"
+    per_sotix: "5–8 ml"
+    per_ha: "0,5–0,8 l"
+    max_treatments: 2
+    source: "https://www.cropscience.bayer.ru/uploads/s1/attachment/5c90bc677e998.pdf"
+  - product: "Floramayt 240"
+    active: "bifenazat"
+    where: "issiqxona"
+    target: "o'rgimchakkana"
+    per_10l: "4 ml (0,04%)"
+    per_sotix: "4–6 ml"
+    water: "10–15 litr"
+    interval: "kamida 7 kunda"
+    max_treatments: 2
+    source: "https://www.gov.pl/attachment/a577a572-c3bb-43f3-bb7d-3613078eed69"
+  - product: "Nissoran (Nissorun Strong 250 SC)"
+    active: "geksitiazoks"
+    where: "issiqxona"
+    target: "o'rgimchakkana (tuxum va lichinkalariga)"
+    per_sotix: "4 ml"
+    max_treatments: 1
+    source: "https://www.target.com.pl/files/60/141/247/nissorunstrong_250_sc_zast.amatorskieetykieta.pdf"
 
 prevention:
   - "Issiqxonada havo namligini haddan tashqari pasaytirmang."

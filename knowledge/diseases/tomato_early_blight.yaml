@@ -39,8 +39,58 @@ act_now:
 treatment:
   - group: "Fungitsidlar"
     active_ingredients: ["difenokonazol", "azoksistrobin", "xlorotalonil", "mankotseb", "mis saqlovchi preparatlar"]
-    product_examples: ["Skor", "Kvadris", "Bravo"]
+    product_examples: ["Skor", "Kvadris", "Ridomil Gold MZ"]
   - note: "7–14 kunda takrorlang va ta'sir etuvchi moddasi har xil preparatlarni almashtiring."
+
+doses:
+  - product: "Skor"
+    active: "difenokonazol"
+    where: "ochiq dala"
+    target: "alternarioz"
+    per_sotix: "3–5 ml"
+    per_ha: "0,3–0,5 l"
+    interval: "10–14 kunda"
+    max_treatments: 2
+    waiting_days: 7
+    source: "https://bozos.ru/pesticidy/kultury/tomat-otkrytogo-grunta/"
+  - product: "Ridomil Gold MZ"
+    active: "metalaksil-M + mankotseb"
+    where: "ochiq dala"
+    target: "alternarioz, fitoftoroz"
+    per_sotix: "25 g"
+    water: "3–5 litr"
+    per_ha: "2,5 kg"
+    interval: "10–14 kunda"
+    max_treatments: 4
+    waiting_days: 10
+    source: "https://pesticides.agroson.ru/ridomil-gold-mcz/"
+  - product: "Kvadris"
+    active: "azoksistrobin"
+    where: "issiqxona"
+    target: "fitoftoroz, alternarioz, un-shudring"
+    per_sotix: "8–10 ml"
+    per_ha: "0,8–1 l"
+    interval: "7–14 kunda"
+    max_treatments: 2
+    waiting_days: 3
+    source: "https://bozos.ru/pesticidy/kultury/tomat-zashchishchennogo-grunta/"
+  - product: "Kvadris"
+    active: "azoksistrobin"
+    where: "ochiq dala"
+    target: "fitoftoroz, un-shudring"
+    per_sotix: "4–6 ml"
+    per_ha: "0,4–0,6 l"
+    interval: "7–14 kunda"
+    max_treatments: 2
+    waiting_days: 3
+    warning: "Rasmiy ro'yxatda bu kasallik uchun emas (fitoftoroz va un-shudring uchun) — qo'llashdan oldin agronom bilan maslahatlashing."
+    source: "https://bozos.ru/pesticidy/kultury/tomat-otkrytogo-grunta/"
+  - product: "Bravo"
+    active: "xlorotalonil"
+    where: "ochiq dala"
+    target: "faqat urug'lik pomidor"
+    warning: "Rasmiy ro'yxatda faqat urug'lik uchun ekilgan pomidorga ruxsat berilgan. Iste'mol qilinadigan pomidorga ishlatmang."
+    source: "https://www.agroxxi.ru/goshandbook/prep/bravo-ks-2.html"
 
 prevention:
   - "Almashlab ekish: pomidor, kartoshka va baqlajonni bir joyga 2–3 yil ketma-ket ekmang."

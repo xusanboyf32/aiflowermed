@@ -44,6 +44,58 @@ treatment:
     product_examples: ["Xom", "Bordo suyuqligi"]
   - note: "7–10 kunda takrorlang. Bitta preparatni ketma-ket ishlatmang, ta'sir etuvchi moddasi har xil preparatlarni almashtirib turing — aks holda kasallik ularga chidamli bo'lib qoladi."
 
+doses:
+  - product: "Ridomil Gold MZ"
+    active: "metalaksil-M + mankotseb"
+    where: "ochiq dala"
+    target: "fitoftoroz, alternarioz"
+    per_sotix: "25 g"
+    water: "3–5 litr"
+    per_ha: "2,5 kg"
+    interval: "10–14 kunda"
+    max_treatments: 4
+    waiting_days: 10
+    source: "https://pesticides.agroson.ru/ridomil-gold-mcz/"
+  - product: "Akrobat MC"
+    active: "dimetomorf + mankotseb"
+    where: "ochiq dala"
+    target: "fitoftoroz"
+    per_sotix: "15 g"
+    per_ha: "1,5 kg"
+    interval: "10–14 kunda"
+    max_treatments: 3
+    waiting_days: 20
+    source: "https://agro-by.basf.com/Documents/2025/product_pages_catalog_2025/Acrobat_catalog_2025.pdf"
+  - product: "Kurzat R"
+    active: "simoksanil + mis xlorokisi"
+    where: "ochiq dala"
+    target: "fitoftoroz"
+    per_sotix: "20–25 g"
+    per_ha: "2–2,5 kg"
+    interval: "10–12 kunda"
+    max_treatments: 2
+    waiting_days: 4
+    source: "https://bozos.ru/pesticidy/kultury/tomat-otkrytogo-grunta/"
+  - product: "Xom"
+    active: "mis xlorokisi"
+    where: "issiqxona"
+    target: "fitoftoroz, alternarioz"
+    per_10l: "40 g (0,4% eritma)"
+    water: "10–15 litr"
+    interval: "7–10 kunda"
+    max_treatments: 4
+    waiting_days: 5
+    warning: "Rasmiy ro'yxatda issiqxona pomidori uchun."
+    source: "https://www.agroxxi.ru/goshandbook/prep/hom-sp-2.html"
+  - product: "Bordo suyuqligi (1%)"
+    active: "mis kuporosi + so'ndirilgan ohak"
+    where: "ochiq dala"
+    target: "fitoftoroz"
+    per_10l: "100 g mis kuporosi + 100 g so'ndirilgan ohak"
+    max_treatments: 4
+    waiting_days: 15
+    source: "https://bozos.ru/pesticidy/kultury/tomat-otkrytogo-grunta/"
+
 prevention:
   - "Ekishda qatorlar orasini keng qoldiring, o'simliklar shamollab tursin."
   - "Pomidorni kartoshkadan uzoqroqqa eking."
