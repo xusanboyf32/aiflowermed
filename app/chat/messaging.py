@@ -32,6 +32,7 @@ from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.chat.findings import Finding, finding_for
+from app.chat.limits import Usage, day_bounds, limit_message
 from app.chat.prompt import (
     AGRONOMIST_KNOWLEDGE,
     PHOTO_PLACEHOLDER,
@@ -46,7 +47,7 @@ from app.knowledge.cards import DiseaseCard, KnowledgeBase
 from app.knowledge.search import CardSearch
 from app.llm.base import LLMError, StreamEnd, TextDelta
 from app.llm.fallback import FallbackLLM
-from app.repositories.conversation_repo import ConversationRepository
+from app.repositories.conversation_repo import CLIENT_DISCONNECTED, ConversationRepository
 from app.repositories.diagnosis_repo import DiagnosisRepository
 from app.services.diagnosis_service import DiagnosisService, UploadedImage
 
@@ -101,8 +102,10 @@ def sse(event: str, data: dict) -> str:
 
 class MessageService:
     def __init__(self, llm: FallbackLLM, session_factory: async_sessionmaker[AsyncSession], max_tokens: int,
-                 search: CardSearch | None = None, knowledge: KnowledgeBase | None = None):
+                 search: CardSearch | None = None, knowledge: KnowledgeBase | None = None,
+                 daily_limit: int | None = None):
         self.llm = llm
+        self.daily_limit = daily_limit              # None — limitsiz (testlar va ichki skriptlar uchun)
         self.search = search
         self.knowledge = knowledge or KnowledgeBase({})
         self.session_factory = session_factory
@@ -115,7 +118,23 @@ class MessageService:
             raise not_found()
         if not self.llm.providers:
             raise AppError(503, "llm_not_configured", "AI chat hozircha sozlanmagan.")
+        await self.check_limit(repo, user)          # rasm bo'lsa — model ishlashidan OLDIN
         return conv
+
+    async def usage(self, repo: ConversationRepository, user: User, now: datetime | None = None) -> Usage:
+        now = now or datetime.now(timezone.utc)
+        start, end = day_bounds(now)
+        used = await repo.count_answers(user.id, start, end)
+        return Usage(limit=self.daily_limit or 0, used=used, resets_at=end)
+
+    async def check_limit(self, repo: ConversationRepository, user: User) -> None:
+        if self.daily_limit is None:
+            return
+        now = datetime.now(timezone.utc)
+        usage = await self.usage(repo, user, now)
+        if usage.exhausted:
+            log.info("kunlik limit tugadi: user=%s used=%d", user.id, usage.used)
+            raise AppError(429, "daily_limit", limit_message(usage.limit), retry_after=usage.retry_after(now))
 
     async def start(self, repo: ConversationRepository, user: User, conversation_id: uuid.UUID,
                     content: str) -> AsyncIterator[str]:
@@ -251,7 +270,7 @@ class MessageService:
                 # Mijoz chiqib ketdi (yoki kutilmagan xato) — yarim javob "failed" bo'lib saqlansin.
                 # shield: so'rov bekor qilinayotgan bo'lsa ham saqlash oxirigacha bajariladi.
                 await asyncio.shield(self._save(answer_id, "".join(parts), MessageStatus.FAILED,
-                                                error_code="client_disconnected"))
+                                                error_code=CLIENT_DISCONNECTED))
 
     async def _save(self, answer_id: uuid.UUID, content: str, status: MessageStatus, **fields) -> None:
         async with self.session_factory() as session:

@@ -67,6 +67,7 @@ class Settings(BaseSettings):
     groq_reasoning_effort: str = "low"        # low | medium | high; "" — yubormaslik
     llm_timeout_seconds: float = 45.0         # ikki bo'lak orasida eng uzoq kutish (o'ylash ham shu ichida)
     llm_max_output_tokens: int = 1024
+    chat_daily_limit: int = 30            # bitta foydalanuvchi kuniga nechta savol (Toshkent vaqti, 00:00)
 
     # Telegram bot (agronom). Qiymatlar .env da — token hech qachon kodga yozilmaydi.
     telegram_bot_token: str = ""
