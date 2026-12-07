@@ -106,6 +106,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         # LLM (chat uchun). Kalit bo'lmasa ham ilova ishga tushadi — tashxis LLM'siz ishlaydi
         app.state.llm = build_llm(settings)
         app.state.llm_max_tokens = settings.llm_max_output_tokens
+        app.state.chat_daily_limit = settings.chat_daily_limit
         log.info("LLM: %s", " → ".join(app.state.llm.names) or "yo'q")
         yield
         await app.state.llm.aclose()                # HTTP ulanishlarni yopish

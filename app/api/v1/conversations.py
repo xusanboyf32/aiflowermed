@@ -8,13 +8,16 @@ GET    /api/v1/conversations/{id}/messages      — eskiroq xabarlar (cursor bil
 PATCH  /api/v1/conversations/{id}               — nomini o'zgartirish
 DELETE /api/v1/conversations/{id}               — bazadan butunlay o'chirish
 POST   /api/v1/conversations/{id}/messages      — savol yuborish → AI javobi so'zma-so'z (SSE)
+GET    /api/v1/conversations/usage          — bugungi savollar limiti (frontend: "Bugun: 12/30")
 POST   /api/v1/conversations/{id}/messages/image — barg rasmi (+ izoh) → model tashxisi → AI tushuntiradi (SSE)
 """
 
 import uuid
+from datetime import datetime
 
 from fastapi import APIRouter, Depends, File, Form, Query, Request, Response, UploadFile
 from fastapi.responses import StreamingResponse
+from pydantic import BaseModel
 
 from app.api.deps import get_conversation_repo, get_current_user
 from app.api.uploads import quality_error, read_images
@@ -55,6 +58,21 @@ async def list_conversations(cursor: str | None = CursorParam, limit: int = Quer
     return await service.list(repo, user, limit, cursor)
 
 
+class UsageOut(BaseModel):
+    limit: int
+    used: int
+    remaining: int
+    resets_at: datetime
+
+
+# /{conversation_id} dan OLDIN e'lon qilinadi: aks holda "usage" so'zi suhbat id'si deb o'qiladi (422)
+@router.get("/usage", response_model=UsageOut, summary="Bugungi savollar limiti")
+async def usage(request: Request, user: User = Depends(get_current_user),
+                repo: ConversationRepository = Depends(get_conversation_repo)):
+    u = await message_service(request).usage(repo, user)
+    return UsageOut(limit=u.limit, used=u.used, remaining=u.remaining, resets_at=u.resets_at)
+
+
 @router.get("/{conversation_id}", response_model=ConversationDetail, summary="Suhbat va oxirgi xabarlar")
 async def get_conversation(conversation_id: uuid.UUID, limit: int = Query(30, ge=1, le=100),
                            user: User = Depends(get_current_user),
@@ -86,7 +104,7 @@ async def delete(conversation_id: uuid.UUID, user: User = Depends(get_current_us
 def message_service(request: Request) -> MessageService:
     state = request.app.state
     return MessageService(state.llm, state.session_factory, state.llm_max_tokens, state.card_search,
-                          state.diagnosis_service.knowledge)
+                          state.diagnosis_service.knowledge, state.chat_daily_limit)
 
 
 def sse_response(stream) -> StreamingResponse:
@@ -103,7 +121,7 @@ def sse_response(stream) -> StreamingResponse:
     responses={
         200: {"description": "SSE oqimi: start → delta (ko'p marta) → done yoki error",
               "content": {"text/event-stream": {}}},
-        422: {"model": ErrorResponse}, 503: {"model": ErrorResponse},
+        422: {"model": ErrorResponse}, 429: {"model": ErrorResponse}, 503: {"model": ErrorResponse},
     },
 )
 async def send_message(conversation_id: uuid.UUID, body: MessageCreate, request: Request,
@@ -120,7 +138,8 @@ async def send_message(conversation_id: uuid.UUID, body: MessageCreate, request:
     responses={
         200: {"description": "SSE oqimi: start (ichida diagnosis) → delta → done yoki error",
               "content": {"text/event-stream": {}}},
-        413: {"model": ErrorResponse}, 422: {"model": ErrorResponse}, 503: {"model": ErrorResponse},
+        413: {"model": ErrorResponse}, 422: {"model": ErrorResponse}, 429: {"model": ErrorResponse},
+        503: {"model": ErrorResponse},
     },
 )
 async def send_image(conversation_id: uuid.UUID, request: Request,

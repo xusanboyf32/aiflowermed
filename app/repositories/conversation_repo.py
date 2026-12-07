@@ -4,11 +4,16 @@ from __future__ import annotations
 
 import uuid
 
-from sqlalchemy import and_, delete, or_, select
+from datetime import datetime
+
+from sqlalchemy import and_, delete, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.chat.pagination import Cursor
-from app.db.models import Conversation, Message
+from app.db.models import Conversation, Message, MessageRole, MessageStatus
+
+
+CLIENT_DISCONNECTED = "client_disconnected"    # mijoz o'zi chiqib ketdi — javob uchun pul ketgan
 
 
 class ConversationRepository:
@@ -58,3 +63,19 @@ class ConversationRepository:
 
     async def commit(self) -> None:
         await self.session.commit()
+
+    async def count_answers(self, user_id: uuid.UUID, start: datetime, end: datetime) -> int:
+        """
+        [start, end) oralig'ida shu foydalanuvchiga yozilgan AI javoblari soni (kunlik limit uchun).
+        Bizning tomondagi xato bilan tugaganlar sanalmaydi; mijoz o'zi chiqib ketgani — sanaladi.
+        """
+        query = (
+            select(func.count(Message.id))
+            .join(Conversation, Conversation.id == Message.conversation_id)
+            .where(Conversation.user_id == user_id,
+                   Message.role == MessageRole.ASSISTANT.value,
+                   Message.created_at >= start, Message.created_at < end,
+                   or_(Message.status != MessageStatus.FAILED.value,
+                       Message.error_code == CLIENT_DISCONNECTED)))
+        return (await self.session.execute(query)).scalar_one()
+
