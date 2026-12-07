@@ -34,8 +34,38 @@ act_now:
 treatment:
   - group: "Fungitsidlar"
     active_ingredients: ["xlorotalonil", "mankotseb", "azoksistrobin", "mis saqlovchi preparatlar"]
-    product_examples: ["Bravo", "Kvadris", "Xom"]
+    product_examples: ["Kvadris", "Xom"]
   - note: "7–10 kunda takrorlang, preparatlarni almashtirib turing."
+
+doses:
+  - product: "Kvadris"
+    active: "azoksistrobin"
+    where: "ochiq dala"
+    target: "fitoftoroz, un-shudring"
+    per_sotix: "4–6 ml"
+    per_ha: "0,4–0,6 l"
+    interval: "7–14 kunda"
+    max_treatments: 2
+    waiting_days: 3
+    warning: "Rasmiy ro'yxatda bu kasallik uchun emas (fitoftoroz va un-shudring uchun) — qo'llashdan oldin agronom bilan maslahatlashing."
+    source: "https://bozos.ru/pesticidy/kultury/tomat-otkrytogo-grunta/"
+  - product: "Xom"
+    active: "mis xlorokisi"
+    where: "issiqxona"
+    target: "fitoftoroz, alternarioz"
+    per_10l: "40 g (0,4% eritma)"
+    water: "10–15 litr"
+    interval: "7–10 kunda"
+    max_treatments: 4
+    waiting_days: 5
+    warning: "Rasmiy ro'yxatda bu kasallik uchun emas (fitoftoroz va alternarioz uchun) — qo'llashdan oldin agronom bilan maslahatlashing."
+    source: "https://www.agroxxi.ru/goshandbook/prep/hom-sp-2.html"
+  - product: "Bravo"
+    active: "xlorotalonil"
+    where: "ochiq dala"
+    target: "faqat urug'lik pomidor"
+    warning: "Rasmiy ro'yxatda faqat urug'lik uchun ekilgan pomidorga ruxsat berilgan. Iste'mol qilinadigan pomidorga ishlatmang."
+    source: "https://www.agroxxi.ru/goshandbook/prep/bravo-ks-2.html"
 
 prevention:
   - "Almashlab ekish (2–3 yil)."
