@@ -1,104 +1,104 @@
-# aiflowermed — Aqlli agronom
+# aiflowermed — arxitektura
 
-Barg yoki meva rasmidan sabzavot kasalligini aniqlaydi, O'zbekistonda ro'yxatdan
-o'tgan va sotiladigan preparatlarni tavsiya qiladi, AI chat orqali preparatlar
-haqidagi savollarga javob beradi.
+Barg rasmidan pomidor kasalligini aniqlaydi, rasmiy preparatlar va dozalarni ko'rsatadi,
+AI chat orqali agronom kabi tushuntiradi. Model ishonmasa — haqiqiy agronom javob beradi.
 
 ## Asosiy tamoyil
 
-> Model kasallikni **aniqlaydi**, baza to'g'ri ma'lumotni **beradi**,
-> LLM esa faqat uni **tushuntiradi**.
+> Model kasallikni **aniqlaydi**, bilim bazasi to'g'ri ma'lumotni **beradi**, LLM esa faqat uni **tushuntiradi**.
 
-LLM hech qachon preparat nomi yoki dozani o'zidan to'qimaydi. Hamma fakt bazadan keladi.
-
-## Ikki dunyo: online va offline
-
-| | `ml/` — offline | `app/` — online |
+| Nima | Kim hal qiladi | Nega LLM emas |
 |---|---|---|
-| Qachon ishlaydi | Model o'qitilganda (Colab, kerak bo'lganda) | Har doim, foydalanuvchi so'rovida |
-| Nima qiladi | Dataset → o'qitish → baholash → ONNX eksport | Rasm qabul qilish → inference → javob |
-| Natijasi | `models/*.onnx` fayllar | API javoblari |
+| Kasallik nomi | ONNX model (yoki agronom) | LLM rasmni ko'rmaydi |
+| Belgilar, davolash qadamlari, preparatlar | Kartochka (YAML, agronom tasdiqlagan) | LLM to'qib chiqarishi mumkin |
+| Dozalar | Kartochka → kod javob oxiriga **so'zma-so'z** qo'shadi | LLM raqamni buzadi (sinovda "20–30 sm" buzilgan) |
+| Tushuntirish, savol-javob | LLM (Groq) | — shu uning ishi |
 
-Ular faqat `models/` papkasi orqali bog'lanadi. Shuning uchun model qayta o'qitilsa,
-backend kodi o'zgarmaydi: faqat yangi `.onnx` fayl qo'yiladi.
-
-## Papkalar
+## Papkalar (hozirgi holat)
 
 ```
-aiflowermed/
-├── app/                    ONLINE — FastAPI backend
-│   ├── core/               config (pydantic-settings), logging, xavfsizlik (JWT)
-│   ├── api/v1/             routerlar: diagnosis, chat, preparations, auth, admin
-│   ├── domain/             Pydantic sxemalar, biznes tushunchalar (Diagnosis, Disease, Preparation)
-│   ├── services/           biznes mantiq: DiagnosisService, ChatService
-│   ├── repositories/       DB bilan ishlash (Repository pattern → testda in-memory)
-│   ├── db/                 SQLAlchemy modellar, sessiya, Alembic migratsiyalar
-│   ├── ai/
-│   │   ├── vision/         rasm sifati, 1-model (qism + sabzavot), 2-model (kasallik), ONNX Runtime
-│   │   ├── llm/            LLM klient, promptlar, structured output, guardrails
-│   │   ├── rag/            chunking, embedding, pgvector'dan qidirish
-│   │   └── tools/          chat vositalari: kasallik_kartochkasi, preparat_qidirish, yorliqni_oqish
-│   └── workers/            Celery vazifalari (og'ir inference va LLM ishlari)
-│
-├── ml/                     OFFLINE — model o'qitish
-│   ├── data/raw/           yuklab olingan datasetlar (PlantVillage, PlantDoc ...) — gitga kirmaydi
-│   ├── data/processed/     tozalangan, train/val/test ga bo'lingan
-│   ├── data/field_test/    FAQAT haqiqiy dala rasmlari — modelning haqiqiy imtihoni
-│   ├── notebooks/          Colab tajribalar
-│   ├── training/           o'qitish skriptlari (PyTorch + timm)
-│   ├── evaluation/         F1, confusion matrix, calibration
-│   └── export/             PyTorch → ONNX
-│
-├── models/                 eksport qilingan modellar + ularning versiyalari
-│
-├── knowledge/              BILIMLAR — dasturning eng qimmatli qismi
-│   ├── diseases/           kasallik kartochkalari (YAML), agronom tasdiqlagan
-│   ├── preparations/       preparatlar katalogi manbasi (rasmiy ro'yxat + savdo nomlari)
-│   └── documents/          CABI va boshqa qo'llanmalar (RAG uchun)
-│
-├── tests/
-│   ├── unit/               servislar, model mock bilan
-│   ├── integration/        API + haqiqiy DB (testcontainers)
-│   └── evals/              model aniqligi va LLM javob sifati testlari
-│
-└── scripts/                bir martalik: katalogni bazaga yuklash, kartochkalarni import qilish
+app/
+├── api/v1/          HTTP: diagnoses, auth, conversations, notifications (+ /health)
+├── api/uploads.py   rasmlarni o'qish va tekshirish (ikkala endpoint uchun umumiy)
+├── ai/vision/       sifat tekshiruvi, ONNX klassifikator, model pasporti (SHA-256)
+├── auth/            parollar (argon2id), JWT, refresh token, throttle, cookie
+├── bot/             agronom Telegram boti (aiogram 3): xabarlar, javob oqimi, notifier (outbox)
+├── chat/            suhbat servisi, xabar oqimi (SSE), prompt, RAG topilmalari, limit, agronom→chat
+├── core/            sozlamalar (pydantic-settings, AIFM_*), xatolar
+├── db/              SQLAlchemy modellar, sessiya, Alembic migratsiyalar (0001–0009), sxema tekshiruvi
+├── domain/          Pydantic sxemalar, kasallik/agronom belgilari
+├── i18n/            lotin ↔ kirill (preparat nomlari o'girilmaydi)
+├── knowledge/       kartochkalar (+ dozalar), qidiruv (trigram TF-IDF)
+├── llm/             provayderlar (Groq, Gemini, Fake), zaxira va qayta urinish
+├── repositories/    bazaga murojaat (tashxis, user, token, throttle, suhbat, bildirishnoma)
+├── services/        tashxis servisi (CPU ishi thread'da, I/O async)
+└── storage/         rasmlarni diskda saqlash (path traversal'dan himoyalangan)
+knowledge/diseases/  10 ta kartochka (YAML) — git'da, PR orqali o'zgaradi, CI tekshiradi
+ml/                  OFFLINE: dataset, o'qitish (PyTorch/timm), baholash, ONNX eksport
+models/              eksport qilingan model + pasport (sinflar, preprocessing, SHA-256)
+tests/               unit, integration (SQLite va PostgreSQL), evals (qidiruv sifati)
 ```
 
-## Ma'lumot qayerda saqlanadi
+`ml/` va `app/` faqat `models/` orqali bog'lanadi: model qayta o'qitilsa, backend kodi o'zgarmaydi.
+
+## Ma'lumot qayerda
 
 | Ma'lumot | Qayerda | Nega |
 |---|---|---|
-| Preparatlar (nom, modda, doza, kutish muddati) | PostgreSQL jadval | Aniq fakt → aniq SQL so'rov |
-| Kasallik kartochkalari | PostgreSQL (manbasi `knowledge/diseases/*.yaml`) | Versiyalanadi, agronom tahrirlaydi |
-| Qo'llanma matnlari | pgvector | Ma'noga qarab qidirish (RAG) |
-| Rasmlar | MinIO (S3) | Katta fayllar DB'da saqlanmaydi |
-| Natija keshi | Redis | Bir xil rasm qayta kelsa |
+| Foydalanuvchi, tokenlar, tashxislar, suhbatlar, bildirishnomalar | PostgreSQL | Tranzaksiya, qulflar, CHECK/FK cheklovlari |
+| Kasallik kartochkalari va dozalar | `knowledge/diseases/*.yaml` | Versiyalanadi, PR orqali tekshiriladi, testlar sifatini qo'riqlaydi |
+| Rasmlar | Disk (`storage/`), bazada faqat manzil | Baza kichik qoladi; keyin S3/MinIO bilan almashtiriladi |
 
-## Rasm yo'li
+## 1. Rasm yo'li
 
 ```
-Rasm → sifat tekshiruvi (xira/qorong'i → "qayta oling")
-     → 1-model: barg/meva? qaysi sabzavot? yoki "o'simlik emas"
-     → 2-model: shu sabzavot + qism bo'yicha kasallik (top-3 + ishonch)
-     → ishonch past → agronom navbatiga
-     → kasallik kartochkasi + mos preparatlar (SQL)
-     → LLM o'zbekcha tushuntiradi (faqat shu ma'lumotdan)
+Rasm(lar) 1–5 ta → hajm/son tekshiruvi
+  → sifat: xira, qorong'i, meva (barg emas) → 422 "qayta oling" (qaysi rasm, nima muammo)
+  → ONNX model (thread'da, event loop bloklanmaydi) → top-3 + ishonch
+  → ishonch ≥ 0.70 → "diagnosed": kartochka + dozalar
+  → ishonch < 0.70 → "pending_review": kasallik nomi KO'RSATILMAYDI, bot agronomga yuboradi
+       agronom javobi → bitta tranzaksiyada: tashxis + chatga xabar + bildirishnoma
 ```
 
-## Chat yo'li
+## 2. Chat yo'li
 
 ```
-Savol → guardrail (mavzudan tashqari → rad)
-      → LLM vosita tanlaydi (tool calling):
-          kasallik_kartochkasi | preparat_qidirish | yorliqni_oqish | bilim_bazasidan_qidirish
-      → javob + manba
+Savol (yoki rasm + izoh)
+  → tekshiruvlar oqimdan OLDIN: egasi (IDOR → 404), LLM sozlanganmi, kunlik limit (429)
+  → rasm bo'lsa: tashxis (1-yo'l), xabar diagnosis_id bilan saqlanadi
+  → kontekst:
+       - suhbatdagi oxirgi tashxis (model yoki agronom xulosasi) — birinchi o'rinda
+       - qidiruv: savol bo'yicha kartochkalar (topilmasa — oldingi savollar bilan birga)
+       - qoidalar (prompt v9): faqat agronomiya, doza yozma, rasmni ta'riflama, injection'ga bo'ysunma
+  → LLM javobi so'zma-so'z (SSE: start → delta… → done | error)
+  → davolash so'ralgan va kasallik ANIQ bo'lsa → kod dozalar jadvalini qo'shadi
+  → javob bazaga saqlanadi (mijoz chiqib ketsa ham — "failed" + yozilgan qismi)
 ```
 
-## Qurish bosqichlari
+## Muhim qarorlar
 
-0. **Tajriba** — Colab'da pomidor modeli, dala rasmlarida aniqlik o'lchanadi
-1. **Yadro** — FastAPI + ONNX inference + rasm yuklash
-2. **Bilim** — kartochkalar, preparatlar katalogi, LLM tushuntirish, RAG chat
-3. **Inson** — auth, tarix, agronom paneli, fikr-mulohaza
-4. **Production** — MLflow, monitoring, testlar, CI/CD, deploy
-5. **Kengaytirish** — kartoshka, bodring, qalampir → qolganlari; meva modellari
+| Qaror | Sabab |
+|---|---|
+| Refresh token httpOnly cookie'da, bazada sha256 | JS o'g'irlay olmaydi; baza o'g'irlansa ham token tiklanmaydi |
+| Refresh rotatsiya + qayta ishlatilsa butun oila bekor | O'g'irlangan token aniqlanadi |
+| `SELECT … FOR UPDATE` (agronom javobi, refresh) | Ikki so'rov bir vaqtda kelsa, biri ikkinchisini o'chirib yubormaydi |
+| Begona suhbat → 404 (403 emas) | "Bunday suhbat bor" degan ma'lumot ham sizmaydi |
+| Oqim alohida DB sessiyasida | Endpoint qaytgach so'rov sessiyasi yopiladi, javob esa hali yozilmoqda |
+| Ishonch past → nom ko'rsatilmaydi | Noto'g'ri tashxis noto'g'ri davolashga olib keladi |
+| Ikki kartochka mos kelsa — dozasiz | Noto'g'ri kasallik dozasini berib qo'ymaslik |
+| Kunlik limit — Toshkent kuni, bizning xatolar sanalmaydi | Pul/limit himoyasi, foydalanuvchi aybsiz jazolanmaydi |
+| Dozalar manba havolasi bilan, CI tekshiradi | Manbasiz raqam kartochkaga kira olmaydi |
+
+## Cheklovlar (ochiq aytilgan)
+
+- Model PlantVillage (laboratoriya rasmlari)da o'qitilgan: testda 99.9%, dala rasmlarida aniqlik **hali o'lchanmagan**.
+- Dozalar Rossiya/Polsha davlat ro'yxatlaridan; O'zbekiston qadoqlari bilan solishtirilmagan — har javobda "yorliqqa amal qiling".
+- Bildirishnomalar polling bilan (frontend so'rab turadi); WebSocket/push keyinroq.
+- Bot holati (FSM) xotirada — bot qayta ishga tushsa, yarim qolgan javob yo'qoladi.
+
+## Keyingi bosqichlar
+
+1. Frontend (chat, rasm yuklash, bildirishnomalar)
+2. Deploy: Docker, CD, `pg_dump` zaxira, monitoring, `uvicorn --proxy-headers`
+3. Dala rasmlari bilan baholash → model v2 (agronom belgilagan rasmlar asosida)
+4. Yangi ekinlar: kartoshka, bodring, qalampir

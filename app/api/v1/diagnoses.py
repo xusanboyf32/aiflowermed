@@ -1,13 +1,16 @@
 """
 POST /api/v1/diagnoses        — barg rasmlarini qabul qilib, tashxis qo'yadi va saqlaydi
 GET  /api/v1/diagnoses/{id}   — saqlangan tashxisni ko'rsatadi (agronom javobi bilan)
+GET  /api/v1/diagnoses/{id}/images/{n} — yuborilgan n-rasm (chat tarixi, natija sahifasi uchun)
 
 Ikkalasida ham ?script=cyrl — javob kirillda (sukut bo'yicha latn — lotinda).
 """
 
 import uuid
 
-from fastapi import APIRouter, Depends, File, Query, Request, UploadFile
+from pathlib import PurePosixPath
+
+from fastapi import APIRouter, Depends, File, Path, Query, Request, Response, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from app.api.deps import get_repo, get_service
 from app.api.errors import error
@@ -74,3 +77,40 @@ async def get_diagnosis(
     except DiagnosisNotFound:
         return error(404, "not_found", "Bunday tashxis topilmadi. Havolani tekshiring.", script=script)
     return localize_response(service.to_response(diagnosis, base_url(request)), script)
+
+
+MEDIA_TYPES = {".jpg": "image/jpeg", ".png": "image/png", ".webp": "image/webp"}
+
+
+@router.get(
+    "/{diagnosis_id}/images/{position}",
+    response_class=Response,
+    responses={200: {"content": {"image/jpeg": {}, "image/png": {}, "image/webp": {}}},
+               404: {"model": ErrorResponse}},
+    summary="Yuborilgan rasm",
+)
+async def get_image(diagnosis_id: uuid.UUID, position: int = Path(ge=0, le=20),
+                    service: DiagnosisService = Depends(get_service),
+                    repo: DiagnosisRepository = Depends(get_repo)):
+    """
+    Kirish qoidasi tashxis sahifasi bilan bir xil: tashxis ID'si — taxmin qilib bo'lmaydigan maxfiy havola (UUID).
+    nosniff — brauzer faylni "rasm emas, HTML" deb taxmin qilib ishga tushirmasin.
+    """
+    not_found = error(404, "not_found", "Rasm topilmadi.")
+    try:
+        d = await repo.get(diagnosis_id)
+    except DiagnosisNotFound:
+        return not_found
+    image = next((im for im in d.images if im.position == position), None)
+    if image is None:
+        return not_found
+    try:
+        data = await run_in_threadpool(service.storage.read, image.storage_path)
+    except (FileNotFoundError, ValueError):
+        return not_found
+    media_type = MEDIA_TYPES.get(PurePosixPath(image.storage_path).suffix, "application/octet-stream")
+    return Response(data, media_type=media_type, headers={
+        "Cache-Control": "private, max-age=86400",     # rasm o'zgarmaydi — brauzer qayta yuklamasin
+        "X-Content-Type-Options": "nosniff",
+    })
+

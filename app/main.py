@@ -11,6 +11,7 @@ import logging
 from contextlib import asynccontextmanager
 from datetime import timedelta
 
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi import FastAPI, Request
 from fastapi.openapi.utils import get_openapi
 
@@ -115,6 +116,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app = FastAPI(title="aiflowermed API", version="0.1.0", lifespan=lifespan)
     app.dependency_overrides[get_settings] = lambda: settings
+    if settings.cors_origins:
+        # Frontend boshqa manzilda (dev: Vite localhost:5173). allow_credentials — refresh cookie uchun.
+        app.add_middleware(
+            CORSMiddleware, allow_origins=settings.cors_origins, allow_credentials=True,
+            allow_methods=["GET", "POST", "PATCH", "DELETE"], allow_headers=["Authorization", "Content-Type"],
+            expose_headers=["Retry-After"],          # 429 da frontend qachon qayta urinishni bilsin
+            max_age=600)
     app.include_router(diagnoses_router, prefix="/api/v1")
     app.include_router(auth_router, prefix="/api/v1")
     app.include_router(conversations_router, prefix="/api/v1")
