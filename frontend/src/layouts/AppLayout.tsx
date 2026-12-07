@@ -1,14 +1,11 @@
-import { useQuery } from "@tanstack/react-query";
-import { Bell, ChevronDown, LogOut, UserRound } from "lucide-react";
+import { ChevronDown, LogOut, MessageSquare, UserRound } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { Link, Outlet } from "react-router";
+import { Link, NavLink, Outlet } from "react-router";
 
 import { useAuth } from "@/auth/useAuth";
-import { IconButton } from "@/components/ui/Button";
+import { NotificationsMenu } from "@/components/NotificationsMenu";
 import { Logo } from "@/components/ui/Logo";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
-import { api } from "@/lib/api";
-import type { UnreadCount } from "@/lib/types";
 
 export function displayName(user: { first_name: string | null; username: string } | null): string {
   return user?.first_name?.trim() || user?.username || "";
@@ -52,7 +49,7 @@ function UserMenu() {
         <ChevronDown aria-hidden className="size-4 text-muted" />
       </button>
       {open && (
-        <div role="menu" className="card absolute right-0 z-20 mt-2 w-48 p-1 shadow-xl">
+        <div role="menu" className="card absolute bg-surface right-0 z-20 mt-2 w-48 p-1 shadow-xl">
           <Link
             role="menuitem"
             to="/profil"
@@ -74,35 +71,20 @@ function UserMenu() {
   );
 }
 
-function NotificationBell() {
-  // Polling: har 30 soniyada. Tab yopiq/fon rejimida — so'ramaydi (react-query o'zi to'xtatadi)
-  const { data } = useQuery({
-    queryKey: ["notifications", "unread-count"],
-    queryFn: ({ signal }) => api<UnreadCount>("/notifications/unread-count", { signal }),
-    refetchInterval: 30_000,
-  });
-  const count = data?.count ?? 0;
-  return (
-    <IconButton aria-label={count ? `Bildirishnomalar: ${count} ta yangi` : "Bildirishnomalar"}>
-      <Bell className="size-5" />
-      {count > 0 && (
-        <span className="absolute -right-1 -top-1 grid min-w-5 place-items-center rounded-full bg-brand-500 px-1 text-xs font-bold text-white">
-          {count > 9 ? "9+" : count}
-        </span>
-      )}
-    </IconButton>
-  );
-}
-
 export function AppLayout() {
   return (
     <div className="app-backdrop flex min-h-full flex-col">
       <header className="sticky top-0 z-10 border-b border-line bg-canvas/80 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
+        {/* Balandlik qat'iy (4.25rem) — chat sahifasi qolgan joyni aniq hisoblaydi */}
+        <div className="mx-auto flex h-[4.25rem] max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
           <Link to="/" aria-label="Bosh sahifa"><Logo /></Link>
           <div className="flex items-center gap-2 sm:gap-3">
+            <NavLink to="/chat" className={({ isActive }) =>
+              `hidden items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium transition sm:flex ${isActive ? "bg-surface-2 text-ink" : "text-muted hover:text-ink"}`}>
+              <MessageSquare aria-hidden className="size-4" /> Chat
+            </NavLink>
             <ThemeToggle />
-            <NotificationBell />
+            <NotificationsMenu />
             <UserMenu />
           </div>
         </div>

@@ -8,7 +8,6 @@ ruxsat etilmagan preparat (Bravo) qo'shsa — CI qizil bo'ladi.
 import pytest
 from pydantic import ValidationError
 
-from app.chat.messaging import wants_treatment
 from app.i18n.localize import Script, converter, localize_card, protected_terms
 from app.knowledge.cards import DOSES_TITLE, Dose, KnowledgeBase, dose_text, doses_block, render_text
 
@@ -110,17 +109,3 @@ def test_cyrillic_keeps_product_names():
     assert d.product == "Ridomil Gold MZ"                           # savdo nomi o'zgarmaydi
     assert d.target == "фитофтороз, алтернариоз"
     assert d.source == card.doses[0].source
-
-
-# ───────────────────────── savol davolash haqidami ─────────────────────────
-
-@pytest.mark.parametrize("question", ["qanday davolayman", "nima sepsam bo'ladi", "Фитофторозга нима сепай?",
-                                      "10 litrga necha gramm", "endi nima qilay", "qaysi preparat yaxshi"])
-def test_treatment_questions(question):
-    assert wants_treatment(question)
-
-
-@pytest.mark.parametrize("question", ["septorioz nima", "sug'orish qachon", "pomidorni qachon ekaman",
-                                      "barglarda qora dog'lar bor"])
-def test_not_treatment_questions(question):
-    assert not wants_treatment(question)

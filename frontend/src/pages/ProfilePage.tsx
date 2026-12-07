@@ -5,6 +5,7 @@ import { useAuth } from "@/auth/useAuth";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { ApiError, api } from "@/lib/api";
+import { dayMonth } from "@/lib/time";
 import type { TokenResponse, User } from "@/lib/types";
 import { PASSWORD_MAX, passwordProblem } from "@/lib/validation";
 
@@ -149,7 +150,7 @@ function PasswordForm() {
 export function ProfilePage() {
   const { user } = useAuth();
   if (!user) return null;
-  const since = new Date(user.created_at).toLocaleDateString("uz-UZ", { year: "numeric", month: "long", day: "numeric" });
+  const since = dayMonth(user.created_at, new Date(0)); // har doim yili bilan
   return (
     <div className="mx-auto max-w-3xl space-y-6">
       <div>

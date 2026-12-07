@@ -26,3 +26,18 @@ export interface Usage {
 export interface UnreadCount {
   count: number;
 }
+
+export interface AppNotification {
+  id: string;
+  kind: "agronomist_reply";
+  text: string;
+  conversation_id: string;
+  message_id: string;
+  created_at: string;
+  read_at: string | null;
+}
+
+export interface NotificationsPage {
+  items: AppNotification[];
+  unread_count: number;
+}

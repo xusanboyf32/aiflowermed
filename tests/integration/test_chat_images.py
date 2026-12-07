@@ -128,7 +128,7 @@ def test_disease_photo_gives_card_to_llm(client):
 
     system = fake.calls[-1][0].content
     assert "Bizning rasm modeli natijasi: Fitoftoroz" in system
-    assert "100% kafolat emasligini" in system
+    assert "rasm bo'yicha taxminiy" in system
     assert "### Fitoftoroz" in system                       # kartochka qidiruvsiz, to'g'ridan-to'g'ri tashxisdan
     assert system.index("RASM TAHLILI") < system.index("BILIM BAZASI (agronom")
     assert [s["id"] for s in events[-1][1]["sources"]] == ["tomato_late_blight"]
