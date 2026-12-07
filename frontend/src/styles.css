@@ -1,0 +1,91 @@
+@import "tailwindcss";
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/space-grotesk";
+
+/* Qorong'i rejim — <html class="dark"> (sukut bo'yicha). Yorug' rejim — class olib tashlanadi. */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * Dizayn tokenlari. Komponentlar rangni HECH QACHON to'g'ridan-to'g'ri (#10b981) yozmaydi —
+ * faqat shu nomlar orqali: bg-surface, text-muted, from-brand-500 ... Rang o'zgarsa — faqat shu yer.
+ * Qiymatlar dizayn namunasidan piksel bo'yicha o'lchab olingan.
+ */
+@theme {
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Space Grotesk Variable", "Inter Variable", ui-sans-serif, sans-serif;
+
+  --color-brand-300: #6ee7b7;
+  --color-brand-400: #34d399;
+  --color-brand-500: #10b981;
+  --color-brand-600: #059669;
+  --color-sky-brand: #06b6d4;
+  --color-accent-400: #a78bfa;
+  --color-accent-500: #8b5cf6;
+  --color-accent-600: #7c3aed;
+
+  /* Yuza (fon) ranglari — rejimga qarab o'zgaradi (pastdagi :root / .dark) */
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-line: var(--line);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-faint: var(--faint);
+
+  --radius-card: 1rem;
+}
+
+:root {
+  --canvas: #f6f7fb;
+  --surface: #ffffff;
+  --surface-2: #f1f2f7;
+  --line: rgb(15 23 42 / 0.10);
+  --ink: #0f172a;
+  --muted: #475569;
+  --faint: #94a3b8;
+  color-scheme: light;
+}
+
+.dark {
+  --canvas: #030014;
+  --surface: #0f0b24;
+  --surface-2: #16132e;
+  --line: rgb(255 255 255 / 0.08);
+  --ink: #ffffff;
+  --muted: #9ca3af;
+  --faint: #6b7280;
+  color-scheme: dark;
+}
+
+@layer base {
+  html, body, #root { height: 100%; }
+  body {
+    @apply bg-canvas text-ink font-sans antialiased;
+  }
+  h1, h2, h3 { @apply font-display; }
+  /* Klaviatura bilan yurganda fokus aniq ko'rinsin (accessibility) */
+  :focus-visible { @apply outline-2 outline-offset-2 outline-brand-400; }
+}
+
+@layer components {
+  /* Orqa fon: xira to'r + binafsha va yashil nur (namunadagidek), faqat qorong'i rejimda */
+  .app-backdrop {
+    background-image:
+      radial-gradient(60rem 30rem at 85% -10%, rgb(124 58 237 / 0.18), transparent 60%),
+      radial-gradient(50rem 30rem at -10% 110%, rgb(16 185 129 / 0.12), transparent 60%),
+      linear-gradient(rgb(255 255 255 / 0.025) 1px, transparent 1px),
+      linear-gradient(90deg, rgb(255 255 255 / 0.025) 1px, transparent 1px);
+    background-size: auto, auto, 48px 48px, 48px 48px;
+  }
+  :root:not(.dark) .app-backdrop {
+    background-image:
+      radial-gradient(60rem 30rem at 85% -10%, rgb(124 58 237 / 0.08), transparent 60%),
+      radial-gradient(50rem 30rem at -10% 110%, rgb(16 185 129 / 0.08), transparent 60%);
+  }
+  .card {
+    @apply rounded-card border border-line bg-surface/80 backdrop-blur-sm;
+  }
+  .text-gradient {
+    @apply bg-gradient-to-r from-brand-400 to-sky-brand bg-clip-text text-transparent;
+  }
+}

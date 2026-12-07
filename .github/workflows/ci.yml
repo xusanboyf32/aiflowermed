@@ -62,3 +62,37 @@ jobs:
           pip install -r requirements.txt -r requirements-ml.txt -r requirements-dev.txt
       - name: Testlar
         run: pytest -v
+
+  # Frontend (React) — backend testlari bilan PARALLEL ishlaydi
+  frontend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: frontend
+
+    steps:
+      - name: Kodni olish
+        uses: actions/checkout@v4
+
+      - name: Node o'rnatish
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Paketlar (lock fayl bo'yicha aynan o'sha versiyalar)
+        run: npm ci
+
+      - name: Lint (XSS taqiqlari ham shu yerda)
+        run: npm run lint
+
+      - name: Tiplar
+        run: npm run typecheck
+
+      - name: Testlar
+        run: npm test
+
+      - name: Build
+        run: npm run build

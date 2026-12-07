@@ -33,6 +33,7 @@ app/
 ├── repositories/    bazaga murojaat (tashxis, user, token, throttle, suhbat, bildirishnoma)
 ├── services/        tashxis servisi (CPU ishi thread'da, I/O async)
 └── storage/         rasmlarni diskda saqlash (path traversal'dan himoyalangan)
+frontend/            React + TypeScript + Vite + Tailwind (api klienti, auth, sahifalar, testlar)
 knowledge/diseases/  10 ta kartochka (YAML) — git'da, PR orqali o'zgaradi, CI tekshiradi
 ml/                  OFFLINE: dataset, o'qitish (PyTorch/timm), baholash, ONNX eksport
 models/              eksport qilingan model + pasport (sinflar, preprocessing, SHA-256)
@@ -98,7 +99,7 @@ Savol (yoki rasm + izoh)
 
 ## Keyingi bosqichlar
 
-1. Frontend (chat, rasm yuklash, bildirishnomalar)
+1. Frontend: ✅ poydevor va auth; keyin chat (SSE, rasm), bildirishnomalar, profil
 2. Deploy: Docker, CD, `pg_dump` zaxira, monitoring, `uvicorn --proxy-headers`
 3. Dala rasmlari bilan baholash → model v2 (agronom belgilagan rasmlar asosida)
 4. Yangi ekinlar: kartoshka, bodring, qalampir

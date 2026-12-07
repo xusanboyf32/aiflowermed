@@ -40,8 +40,12 @@ More detail (in Uzbek): [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Tech stack
 
-Python 3.11 · FastAPI · SQLAlchemy 2 (async) · PostgreSQL · Alembic · ONNX Runtime · PyTorch/timm (training) ·
-aiogram 3 · httpx (SSE) · Pydantic v2 · pytest · GitHub Actions (tests on PostgreSQL service)
+**Backend:** Python 3.11 · FastAPI · SQLAlchemy 2 (async) · PostgreSQL · Alembic · ONNX Runtime · PyTorch/timm (training) ·
+aiogram 3 · httpx (SSE) · Pydantic v2 · pytest
+
+**Frontend:** React 19 · TypeScript · Vite · Tailwind CSS 4 · TanStack Query · React Router · Vitest + Testing Library
+
+**CI:** GitHub Actions — backend tests on a PostgreSQL service + frontend lint/typecheck/tests/build in parallel
 
 ## Run locally
 
@@ -53,7 +57,17 @@ docker compose up -d                                    # PostgreSQL (or use you
 alembic upgrade head
 uvicorn app.main:app --reload --port 8001               # API docs: http://127.0.0.1:8001/docs
 python -m app.bot                                       # agronomist Telegram bot (optional)
+
+cd frontend && npm install && npm run dev               # web app: http://localhost:5173 (proxies /api → :8001)
 ```
+
+## Frontend security
+
+- Access token lives **only in memory** (never `localStorage`); the refresh token is an httpOnly cookie the JS can't read.
+- Concurrent 401s trigger **one** refresh (single-flight) so refresh-token rotation never misfires as "reuse".
+- Same-origin in dev and prod (Vite proxy / nginx), so the `SameSite=strict` cookie just works — no wildcard CORS.
+- Post-login redirect only to in-app paths (open-redirect guard); `dangerouslySetInnerHTML` is banned by lint.
+- Logout in one tab logs out every tab (`BroadcastChannel`); the query cache is wiped on logout.
 
 ## Tests
 
@@ -75,7 +89,7 @@ CI runs every pull request against a real PostgreSQL service, so concurrency bug
 
 ## Status
 
-Backend: done for tomato. Next: web frontend, deployment (Docker, CD, backups, monitoring),
+Backend: done for tomato. Frontend: foundation + secure auth done; chat UI next. Then: deployment (Docker, CD, backups, monitoring),
 field-photo evaluation and model v2, more crops.
 
 > Medical-style disclaimer: dose information comes from foreign state registries and is shown
