@@ -18,7 +18,7 @@ from app.domain.diseases import disease_name
 from app.domain.labels import label_name
 from app.domain.schemas import DiagnosisStatus
 from app.knowledge.cards import DiseaseCard, KnowledgeBase
-from app.services.diagnosis_service import DiagnosisService
+from app.services.diagnosis_service import DiagnosisService, image_url
 
 HEALTHY = "tomato_healthy"
 
@@ -39,6 +39,7 @@ class Finding:
     confidence: float               # model ishonchi (agronom xulosasida ham — ma'lumot uchun)
     card: DiseaseCard | None        # tasdiqlangan kartochka bo'lmasa None
     message: str                    # mijozga qisqa holat matni ("Tahlil tayyor." / "...agronomga yuborildi")
+    image_count: int = 0
     note: str | None = None         # agronom izohi
     new_disease: NewDisease | None = None    # agronom yozgan, ro'yxatimizda yo'q kasallik
 
@@ -50,7 +51,8 @@ class Finding:
         """SSE 'start' hodisasida frontendga: tashxis kartochkasini darhol chizish uchun."""
         return {"id": str(self.diagnosis_id), "status": self.status.value, "disease_id": self.disease_id,
                 "name": self.name, "confidence": round(self.confidence, 4), "message": self.message,
-                "result_url": f"/api/v1/diagnoses/{self.diagnosis_id}"}
+                "result_url": f"/api/v1/diagnoses/{self.diagnosis_id}",
+                "image_urls": [image_url(self.diagnosis_id, i) for i in range(self.image_count)]}
 
 
 def finding_for(d: Diagnosis, knowledge: KnowledgeBase) -> Finding:
@@ -67,6 +69,6 @@ def finding_for(d: Diagnosis, knowledge: KnowledgeBase) -> Finding:
         disease_id = name = None
     return Finding(diagnosis_id=d.id, status=status, disease_id=disease_id, name=name,
                    confidence=d.confidence, card=knowledge.get(disease_id),
-                   message=DiagnosisService.message_for(d),
+                   message=DiagnosisService.message_for(d), image_count=len(d.images),
                    note=d.agronomist_answer if status == DiagnosisStatus.REVIEWED else None,
                    new_disease=new_disease)

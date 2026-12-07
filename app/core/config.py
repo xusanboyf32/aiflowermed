@@ -8,6 +8,7 @@ Nega kodga yozib qo'ymaymiz?
 
 from functools import lru_cache
 
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import URL
 
@@ -55,6 +56,9 @@ class Settings(BaseSettings):
     register_ip_max_per_hour: int = 10    # bitta IP'dan soatiga yangi hisoblar
     # Refresh cookie faqat HTTPS orqali yuborilsin. Lokal http://127.0.0.1 da sinash uchun — false.
     cookie_secure: bool = True
+    # Frontend boshqa manzildan (masalan, http://localhost:5173) murojaat qilsa — uning manzili shu ro'yxatda
+    # bo'lishi shart. .env: AIFM_CORS_ORIGINS=["http://localhost:5173"]. Bo'sh — CORS o'chiq (bitta domen).
+    cors_origins: list[str] = []
 
     # LLM (chat). Kalitlar .env da. Asosiy provayder ishlamasa — zaxiraga o'tiladi.
     llm_provider: str = "groq"                # groq | gemini | fake (sinov, internetsiz)
@@ -77,6 +81,15 @@ class Settings(BaseSettings):
     @property
     def agronomist_ids(self) -> set[int]:
         return {int(x) for x in self.agronomist_chat_ids.replace(" ", "").split(",") if x}
+
+    @field_validator("cors_origins")
+    @classmethod
+    def _no_wildcard_origin(cls, origins: list[str]) -> list[str]:
+        # Cookie (refresh token) bilan "*" ishlamaydi va xavfli: har qanday sayt foydalanuvchi nomidan so'rov
+        # yubora olardi. Faqat aniq manzillar.
+        if "*" in origins:
+            raise ValueError("AIFM_CORS_ORIGINS: '*' mumkin emas — aniq manzil yozing (http://localhost:5173)")
+        return [o.rstrip("/") for o in origins]
 
     @property
     def database_url(self) -> str:

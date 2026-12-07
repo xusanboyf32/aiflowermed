@@ -70,6 +70,7 @@ class DiagnosisResponse(BaseModel):
     advice: Advice | None = None         # pending_review da bo'sh: taxminiy davolashni ko'rsatmaymiz
     model: str
     images_count: int
+    image_urls: list[str] = []           # yuborilgan rasmlar (chat tarixida, natija sahifasida ko'rsatish uchun)
 
 
 class QualityIssueOut(BaseModel):

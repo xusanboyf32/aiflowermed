@@ -70,6 +70,10 @@ class Analysis:
     quality: list[QualityReport]
 
 
+def image_url(diagnosis_id: uuid.UUID, position: int, base_url: str = "") -> str:
+    return f"{base_url}/api/v1/diagnoses/{diagnosis_id}/images/{position}"
+
+
 def as_utc(dt: datetime) -> datetime:
     """Bazadagi vaqt doim UTC. Ba'zi bazalar (SQLite) vaqt mintaqasini saqlamaydi — qaytarib qo'yamiz."""
     return dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt
@@ -201,4 +205,5 @@ class DiagnosisService:
             advice=self.advice(d),
             model=d.model_name,
             images_count=len(d.images),
+            image_urls=[image_url(d.id, im.position, base_url) for im in d.images],
         )
